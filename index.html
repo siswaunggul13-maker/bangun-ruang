@@ -1,26 +1,2620 @@
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Rumah Belajar')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rahasia Bangun Ruang — Game Edukasi 3D Interaktif</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-// Katalog game: membaca tab "Sheet1" (atau tab paling kiri jika tidak ada)
-function getApps() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName('Sheet1') || ss.getSheets()[0];
-  return sh.getDataRange().getDisplayValues();
-}
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Fredoka', 'Plus Jakarta Sans', 'sans-serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            brandPurple: '#7C3AED',
+            brandIndigo: '#4F46E5',
+            brandPink: '#EC4899',
+            brandEmerald: '#10B981',
+          },
+        },
+      },
+    };
+  </script>
 
-// Foto galeri: membaca tab "Galeri" kolom A (opsional)
-function getGaleri() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Galeri');
-  if (!sh) return [];
-  var vals = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getDisplayValues();
-  var out = [];
-  for (var i = 0; i < vals.length; i++) {
-    var v = String(vals[i][0]).trim();
-    if (v && !/^(foto|link|galeri)$/i.test(v)) out.push(v);
-  }
-  return out;
-}
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 45%, #fdf2f8 100%);
+      color: #1e1b4b;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .card-elevated {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 0 12px 30px -12px rgba(79, 70, 229, 0.14);
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+
+    .card-elevated:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 36px -14px rgba(124, 58, 237, 0.22);
+    }
+
+    .nav-btn.active {
+      background: linear-gradient(135deg, #ede9fe 0%, #e0e7ff 100%);
+      color: #5b21b6;
+      box-shadow: inset 0 0 0 1.5px rgba(124, 58, 237, 0.28);
+    }
+
+    /* Range slider styling */
+    input[type="range"].geo-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+    }
+
+    input[type="range"].geo-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 3px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.6);
+    }
+
+    input[type="range"].geo-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 3px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.6);
+    }
+
+    #three-canvas-wrap {
+      position: relative;
+      width: 100%;
+      min-height: 440px;
+      height: 58vh;
+      max-height: 640px;
+      background: radial-gradient(circle at 50% 35%, #172554 0%, #0b1120 75%);
+      border-radius: 1.25rem;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #three-canvas-wrap:active {
+      cursor: grabbing;
+    }
+
+    #three-canvas-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .animate-pop {
+      animation: popIn 0.28s ease forwards;
+    }
+
+    /* Latar biru navy gelap berpola titik halus untuk halaman Profil Pengembang */
+    .profile-dotted-bg {
+      background-color: #0d1033;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1.35px, transparent 1.35px);
+      background-size: 20px 20px;
+    }
+
+    .profile-avatar-ring {
+      background: linear-gradient(135deg, #22d3ee 0%, #6366f1 52%, #a855f7 100%);
+      padding: 6px;
+      box-shadow: 0 20px 45px -12px rgba(56, 189, 248, 0.35);
+    }
+
+    .tagline-gradient-box {
+      background: linear-gradient(110deg, rgba(20, 184, 166, 0.28) 0%, rgba(59, 130, 246, 0.25) 50%, rgba(139, 92, 246, 0.32) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast / Message Box (menggantikan alert) -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-2xl bg-slate-900 text-white px-4 py-3 shadow-2xl border border-indigo-400/30 flex items-center gap-3 text-sm font-medium">
+    <span id="toast-icon" class="text-lg">💡</span>
+    <span id="toast-text">Pesan</span>
+  </div>
+
+  <!-- Main Shell: Left Navigation Sidebar + Content Area -->
+  <div class="flex flex-1 min-h-screen w-full">
+
+    <!-- Sidebar Navigasi Kiri -->
+    <aside id="main-sidebar" class="w-16 sm:w-20 bg-white/95 border-r border-indigo-100 flex flex-col items-center py-4 justify-between shrink-0 sticky top-0 h-screen z-30 shadow-sm">
+      <div class="flex flex-col items-center gap-3 w-full">
+        <!-- Badge GM -->
+        <button onclick="switchView('home')" title="Rahasia Bangun Ruang — Beranda"
+          class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white font-display font-bold text-base sm:text-lg shadow-md shadow-indigo-300/50 flex items-center justify-center hover:scale-105 transition">
+          GM
+        </button>
+
+        <div class="w-8 h-px bg-slate-200 my-1"></div>
+
+        <!-- Dashboard / Beranda -->
+        <button id="nav-home" onclick="switchView('home')" title="Beranda / Dashboard"
+          class="nav-btn active w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+          </svg>
+        </button>
+
+        <!-- Mulai Belajar / Materi -->
+        <button id="nav-learn" onclick="switchView('learn')" title="Mulai Belajar — Materi Bangun Ruang"
+          class="nav-btn w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </button>
+
+        <!-- Simulasi 3D -->
+        <button id="nav-sim3d" onclick="switchView('sim3d')" title="Simulasi 3D Interaktif"
+          class="nav-btn w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+        </button>
+
+        <!-- Zona Bermain / Game -->
+        <button id="nav-game" onclick="switchView('game')" title="Zona Bermain — Puzzle, Petualangan & Duel"
+          class="nav-btn w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+          </svg>
+        </button>
+
+        <!-- Mode Guru -->
+        <button id="nav-teacher" onclick="switchView('teacher')" title="Mode Guru — Dashboard & Bank Soal"
+          class="nav-btn w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+        </button>
+
+        <!-- Profil Pengembang -->
+        <button id="nav-profile" onclick="switchView('profile')" title="Profil Pengembang Aplikasi"
+          class="nav-btn w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Tombol Musik / Suara Latar -->
+      <div class="flex flex-col items-center gap-2">
+        <button id="music-toggle-btn" onclick="toggleAmbientMusic()" title="Musik Latar Ceria"
+          class="w-11 h-11 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100 flex items-center justify-center transition">
+          <svg id="music-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+          </svg>
+        </button>
+        <span id="music-status-label" class="text-[10px] font-bold text-emerald-700">Musik Off</span>
+      </div>
+    </aside>
+
+    <!-- Area Konten Utama -->
+    <main class="flex-1 min-w-0 flex flex-col justify-between">
+
+      <!-- Top Bar Ringan dengan Badge V2.0 & Tombol Profil di Pojok Paling Kanan Atas -->
+      <header id="main-topbar" class="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-indigo-950/70">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <span>Matematika Kelas 6 SD • Papan Interaktif</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="px-3 py-1 rounded-full bg-amber-300 text-amber-950 font-display font-bold text-xs shadow-sm">
+            V2.0
+          </span>
+          <!-- Tombol Profil di Bagian Atas Paling Kanan -->
+          <button onclick="switchView('profile')" title="Buka Profil Pengembang Aplikasi"
+            class="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-display font-bold text-xs sm:text-sm shadow-md shadow-indigo-300/50 flex items-center gap-1.5 transition hover:scale-105 cursor-pointer">
+            <svg class="w-4 h-4 text-cyan-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+            </svg>
+            <span>Profil</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ================= 1. HALAMAN BERANDA / DASHBOARD ================= -->
+      <section id="view-home" class="view-section px-4 sm:px-8 py-4 sm:py-6 max-w-6xl mx-auto w-full animate-pop">
+        <div class="text-center max-w-3xl mx-auto mb-8 sm:mb-10">
+          <h1 class="font-display text-4xl sm:text-6xl font-bold tracking-tight bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 bg-clip-text text-transparent mb-4">
+            Rahasia Bangun Ruang
+          </h1>
+          <div class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/90 border border-indigo-100 shadow-sm text-indigo-900 font-bold text-sm sm:text-base mb-4">
+            <span>🧊</span>
+            <span>Game Edukasi 3D Interaktif</span>
+          </div>
+          <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
+            Selamat datang di <strong>Rahasia Bangun Ruang</strong>, media pembelajaran matematika interaktif untuk memahami bangun ruang 3D Kelas 6 SD. Jelajahi sifat-sifat geometri, jaring-jaring, unsur sisi-rusuk-titik sudut, dan rumus volume kubus, balok, tabung, kerucut, bola, prisma, serta limas secara visual dan menyenangkan.
+          </p>
+        </div>
+
+        <!-- 3 Kartu Menu Utama -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-7 mb-10">
+          <!-- Kartu 1: Mulai Belajar -->
+          <button onclick="switchView('learn')" class="card-elevated rounded-3xl p-6 sm:p-8 text-center flex flex-col items-center group cursor-pointer border-2 border-transparent hover:border-indigo-300">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center shadow-lg shadow-indigo-200 mb-5 group-hover:scale-105 transition">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
+            </div>
+            <h2 class="font-display text-2xl font-bold text-slate-900 mb-2">Mulai Belajar</h2>
+            <span class="px-4 py-1.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold text-xs sm:text-sm">
+              Konsep &amp; Visual 3D
+            </span>
+          </button>
+
+          <!-- Kartu 2: Zona Game -->
+          <button onclick="switchView('game')" class="card-elevated rounded-3xl p-6 sm:p-8 text-center flex flex-col items-center group cursor-pointer border-2 border-transparent hover:border-pink-300">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-500 text-white flex items-center justify-center shadow-lg shadow-pink-200 mb-5 group-hover:scale-105 transition">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h2 class="font-display text-2xl font-bold text-slate-900 mb-2">Zona Game</h2>
+            <span class="px-4 py-1.5 rounded-full bg-pink-50 text-pink-700 font-semibold text-xs sm:text-sm">
+              Puzzle Cocok, Petualangan &amp; Duel 1 vs 1
+            </span>
+          </button>
+
+          <!-- Kartu 3: Mode Guru -->
+          <button onclick="switchView('teacher')" class="card-elevated rounded-3xl p-6 sm:p-8 text-center flex flex-col items-center group cursor-pointer border-2 border-transparent hover:border-emerald-300">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-200 mb-5 group-hover:scale-105 transition">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+            </div>
+            <h2 class="font-display text-2xl font-bold text-slate-900 mb-2">Mode Guru</h2>
+            <span class="px-4 py-1.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-xs sm:text-sm">
+              Dashboard &amp; Bank Soal Interaktif
+            </span>
+          </button>
+        </div>
+
+        <!-- Quick Stats Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 bg-white/80 rounded-2xl p-4 border border-indigo-100">
+          <div class="text-center">
+            <div class="font-display text-2xl font-bold text-violet-600">10</div>
+            <div class="text-xs text-slate-600 font-medium">Bangun Ruang 3D</div>
+          </div>
+          <div class="text-center">
+            <div class="font-display text-2xl font-bold text-pink-600">3</div>
+            <div class="text-xs text-slate-600 font-medium">Mode Game Seru</div>
+          </div>
+          <div class="text-center">
+            <div class="font-display text-2xl font-bold text-indigo-600">3D + Jaring</div>
+            <div class="text-xs text-slate-600 font-medium">Simulasi &amp; Unsur</div>
+          </div>
+          <div class="text-center">
+            <div class="font-display text-2xl font-bold text-emerald-600" id="home-total-score">0</div>
+            <div class="text-xs text-slate-600 font-medium">Total Poin Siswa</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 2. MULAI BELAJAR — MATERI BANGUN RUANG ================= -->
+      <section id="view-learn" class="view-section hidden px-4 sm:px-8 py-4 sm:py-6 max-w-6xl mx-auto w-full animate-pop">
+        <!-- Banner Header -->
+        <div class="rounded-3xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 text-white p-5 sm:p-7 mb-6 shadow-lg flex items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="font-display text-2xl sm:text-3xl font-bold">Materi Bangun Ruang</h2>
+              <p class="text-white/90 text-xs sm:text-sm font-medium">Kelas 6 SD • Sifat, Unsur, Rumus Volume &amp; Simulasi 3D</p>
+            </div>
+          </div>
+          <button onclick="switchView('home')" title="Kembali ke Beranda"
+            class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white font-bold transition shrink-0">
+            ✕
+          </button>
+        </div>
+
+        <!-- Apa itu Bangun Ruang? -->
+        <div class="card-elevated rounded-3xl p-5 sm:p-6 mb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-l-4 border-l-violet-500">
+          <div>
+            <div class="flex items-center gap-2 font-display text-xl sm:text-2xl font-bold text-indigo-950 mb-1">
+              <span>✨ Apa itu Bangun Ruang?</span>
+            </div>
+            <p class="text-slate-700 text-sm sm:text-base">
+              Bangun ruang adalah bangun tiga dimensi yang memiliki ruang atau isi (volume) dan dibatasi oleh sisi-sisi, rusuk, serta titik sudut.
+            </p>
+          </div>
+          <button onclick="speakText('Bangun ruang adalah bangun tiga dimensi yang memiliki ruang atau isi volume dan dibatasi oleh sisi-sisi.')"
+            title="Dengarkan penjelasan"
+            class="self-start sm:self-center px-4 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-sm flex items-center gap-2 transition shrink-0">
+            <span>🔊</span>
+            <span>Baca Suara</span>
+          </button>
+        </div>
+
+        <!-- Grid 10 Kartu Bangun Ruang -->
+        <div id="shapes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6"></div>
+      </section>
+
+      <!-- ================= 3. SIMULASI 3D INTERAKTIF (THREE.JS) ================= -->
+      <section id="view-sim3d" class="view-section hidden px-4 sm:px-8 py-4 sm:py-6 max-w-7xl mx-auto w-full animate-pop">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <button onclick="switchView('learn')"
+            class="px-4 py-2 rounded-2xl bg-white hover:bg-indigo-50 text-indigo-900 font-bold text-sm shadow-sm border border-indigo-100 flex items-center gap-2 transition">
+            <span>←</span>
+            <span>Kembali ke Materi</span>
+          </button>
+          <div class="flex items-center gap-2">
+            <span class="px-3.5 py-1.5 rounded-full bg-indigo-950 text-cyan-300 font-display font-bold text-xs sm:text-sm">
+              Laboratorium 3D Interaktif
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Panel Kontrol Kiri (Gelap Modern ala Papan Interaktif) -->
+          <div class="lg:col-span-4 bg-slate-900 text-slate-100 rounded-3xl p-4 sm:p-5 shadow-xl border border-slate-800 space-y-5">
+
+            <!-- Toggle Dimensi & Jaring-Jaring -->
+            <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+              <button id="mode-dimensi-btn" onclick="setSimMode('dimensi')"
+                class="py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-cyan-500 text-slate-950 shadow transition flex items-center justify-center gap-1.5">
+                <span>🧊</span>
+                <span>Dimensi</span>
+              </button>
+              <button id="mode-jaring-btn" onclick="setSimMode('jaring')"
+                class="py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5">
+                <span>📐</span>
+                <span>Jaring-Jaring</span>
+              </button>
+            </div>
+
+            <!-- Pilih Bangun (10 Bangun Ruang) -->
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-cyan-300 mb-2.5 flex items-center gap-1.5">
+                <span>⚙️ Pilih Bangun</span>
+              </div>
+              <div id="sim-shape-buttons" class="grid grid-cols-3 gap-1.5"></div>
+            </div>
+
+            <!-- Slider Dimensi -->
+            <div class="bg-slate-950/70 rounded-2xl p-3.5 border border-slate-800 space-y-3">
+              <div>
+                <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                  <span id="slider1-label" class="text-slate-300">Dimensi 1 (sisi)</span>
+                  <span id="slider1-val" class="text-cyan-400 font-mono text-sm">10 cm</span>
+                </div>
+                <input id="slider1-input" type="range" min="4" max="20" step="1" value="10"
+                  oninput="onDimensionChange()" class="geo-slider w-full" />
+              </div>
+
+              <div id="slider2-wrap" class="hidden">
+                <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                  <span id="slider2-label" class="text-slate-300">Tinggi (t)</span>
+                  <span id="slider2-val" class="text-amber-300 font-mono text-sm">12 cm</span>
+                </div>
+                <input id="slider2-input" type="range" min="4" max="22" step="1" value="12"
+                  oninput="onDimensionChange()" class="geo-slider w-full" />
+              </div>
+
+              <!-- Kontrol Animasi Jaring-Jaring (muncul saat mode jaring) -->
+              <div id="net-anim-wrap" class="hidden pt-2 border-t border-slate-800">
+                <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                  <span class="text-pink-300">Buka / Lipat Jaring</span>
+                  <span id="net-progress-label" class="text-pink-300 font-mono">100%</span>
+                </div>
+                <input id="net-slider" type="range" min="0" max="100" step="1" value="100"
+                  oninput="onNetSliderChange(this.value)" class="geo-slider w-full" />
+                <div class="flex gap-2 mt-2">
+                  <button onclick="animateNetTo(1)" class="flex-1 py-1.5 rounded-lg bg-pink-500/20 hover:bg-pink-500/30 text-pink-200 text-xs font-bold transition">
+                    Buka Jaring
+                  </button>
+                  <button onclick="animateNetTo(0)" class="flex-1 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 text-xs font-bold transition">
+                    Lipat (3D)
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sorot Unsur Bangun Ruang -->
+            <div class="bg-slate-950/70 rounded-2xl p-3.5 border border-slate-800">
+              <div class="text-xs font-bold text-amber-300 mb-1">✨ Mode Belajar Aktif</div>
+              <div class="text-[11px] text-slate-400 mb-2.5">Sorot Unsur Bangun Ruang:</div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button id="unsur-none" onclick="setUnsurHighlight('none')"
+                  class="unsur-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:border-cyan-400 transition">
+                  Normal
+                </button>
+                <button id="unsur-sisi" onclick="setUnsurHighlight('sisi')"
+                  class="unsur-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:border-emerald-400 transition">
+                  Sisi
+                </button>
+                <button id="unsur-rusuk" onclick="setUnsurHighlight('rusuk')"
+                  class="unsur-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:border-amber-400 transition">
+                  Rusuk
+                </button>
+                <button id="unsur-titik" onclick="setUnsurHighlight('titik')"
+                  class="unsur-btn col-span-3 py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700 hover:border-rose-400 transition">
+                  Titik Sudut / Puncak
+                </button>
+              </div>
+              <p id="unsur-info-text" class="mt-2.5 text-xs text-cyan-200 bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
+                Pilih tombol unsur untuk menyorot bagian bangun ruang secara langsung.
+              </p>
+            </div>
+
+            <!-- Volume & Luas Permukaan -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
+              <div class="bg-slate-950 rounded-2xl p-3.5 border border-emerald-500/30">
+                <div class="text-[11px] font-bold tracking-wider uppercase text-emerald-400">Volume</div>
+                <div id="sim-volume-val" class="font-display text-2xl font-bold text-white mt-0.5">1000.0 <span class="text-sm font-sans text-emerald-300">cm³</span></div>
+                <div id="sim-formula-val" class="text-xs text-slate-400 mt-0.5 font-mono">Rumus: s³</div>
+              </div>
+              <div class="bg-slate-950 rounded-2xl p-3.5 border border-cyan-500/30">
+                <div class="text-[11px] font-bold tracking-wider uppercase text-cyan-400">Luas Permukaan</div>
+                <div id="sim-lp-val" class="font-display text-xl font-bold text-white mt-0.5">600.0 <span class="text-xs font-sans text-cyan-300">cm²</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Canvas 3D Kanan -->
+          <div class="lg:col-span-8 flex flex-col gap-3">
+            <div id="three-canvas-wrap" class="shadow-2xl border border-slate-800">
+              <div class="absolute top-3 left-3 z-10 pointer-events-none flex flex-wrap gap-2">
+                <span id="sim-active-badge" class="px-3 py-1 rounded-full bg-slate-900/80 backdrop-blur text-cyan-300 font-display font-bold text-xs sm:text-sm border border-cyan-500/30">
+                  Kubus
+                </span>
+                <span class="px-3 py-1 rounded-full bg-slate-900/70 backdrop-blur text-slate-200 text-xs font-medium border border-white/10">
+                  Drag / Geser untuk memutar 360°
+                </span>
+              </div>
+              <button onclick="resetCameraView()" title="Reset Posisi Kamera"
+                class="absolute top-3 right-3 z-10 px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-white text-xs font-bold border border-white/15 transition">
+                🎯 Reset Kamera
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 4. ZONA BERMAIN (3 MODE GAME SERU) ================= -->
+      <section id="view-game" class="view-section hidden px-4 sm:px-8 py-4 sm:py-6 max-w-6xl mx-auto w-full animate-pop">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <button onclick="switchView('home')"
+            class="px-4 py-2 rounded-2xl bg-white hover:bg-indigo-50 text-indigo-900 font-bold text-sm shadow-sm border border-indigo-100 flex items-center gap-2 transition">
+            <span>←</span>
+            <span>Kembali</span>
+          </button>
+          <h2 class="font-display text-2xl sm:text-4xl font-bold text-fuchsia-600 text-center">Zona Bermain</h2>
+          <div class="px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-900 font-bold text-xs sm:text-sm">
+            ⭐ Skor Sesi: <span id="session-points-badge">0</span>
+          </div>
+        </div>
+
+        <!-- Lobby 3 Mode Game -->
+        <div id="game-lobby" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <!-- Mode 1: Puzzle Cocok -->
+          <div onclick="startPuzzleGame()" class="card-elevated rounded-3xl p-7 text-center cursor-pointer bg-gradient-to-b from-purple-50 to-white border-2 border-purple-200/80 hover:border-purple-400">
+            <div class="w-20 h-20 rounded-full bg-white shadow-md mx-auto mb-5 flex items-center justify-center text-4xl text-purple-600">
+              🧬
+            </div>
+            <h3 class="font-display text-2xl font-bold text-slate-900 mb-3">Puzzle Cocok</h3>
+            <span class="inline-block px-4 py-2 rounded-full bg-purple-100/90 text-purple-800 font-semibold text-xs sm:text-sm">
+              Hubungkan bangun &amp; rumus/sifat!
+            </span>
+          </div>
+
+          <!-- Mode 2: Petualangan -->
+          <div onclick="startAdventureGame()" class="card-elevated rounded-3xl p-7 text-center cursor-pointer bg-gradient-to-b from-amber-50 to-white border-2 border-amber-200/80 hover:border-amber-400">
+            <div class="w-20 h-20 rounded-full bg-white shadow-md mx-auto mb-5 flex items-center justify-center text-4xl text-amber-600">
+              🗺️
+            </div>
+            <h3 class="font-display text-2xl font-bold text-slate-900 mb-3">Petualangan</h3>
+            <span class="inline-block px-4 py-2 rounded-full bg-amber-100/90 text-amber-800 font-semibold text-xs sm:text-sm">
+              Jelajahi 5 Pos &amp; Tantangan!
+            </span>
+          </div>
+
+          <!-- Mode 3: Duel 1 vs 1 -->
+          <div onclick="startDuelGame()" class="card-elevated rounded-3xl p-7 text-center cursor-pointer bg-gradient-to-b from-rose-50 to-white border-2 border-rose-200/80 hover:border-rose-400">
+            <div class="w-20 h-20 rounded-full bg-white shadow-md mx-auto mb-5 flex items-center justify-center text-4xl text-rose-600">
+              ⚔️
+            </div>
+            <h3 class="font-display text-2xl font-bold text-slate-900 mb-3">Duel 1 vs 1</h3>
+            <span class="inline-block px-4 py-2 rounded-full bg-rose-100/90 text-rose-800 font-semibold text-xs sm:text-sm">
+              Tantang temanmu di papan!
+            </span>
+          </div>
+        </div>
+
+        <!-- Arena Puzzle Cocok -->
+        <div id="arena-puzzle" class="hidden card-elevated rounded-3xl p-5 sm:p-7">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <span class="px-3 py-1 rounded-xl bg-purple-100 text-purple-800 font-display font-bold text-sm">Puzzle Cocok</span>
+              <span class="text-sm font-bold text-slate-700">⏱️ <span id="puzzle-timer">60</span>s</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-sm font-bold text-emerald-700">Skor: <span id="puzzle-score">0</span></span>
+              <button onclick="exitToGameLobby()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                Keluar
+              </button>
+            </div>
+          </div>
+
+          <p class="text-sm text-slate-600 mb-4">
+            Klik kartu <strong>Bangun Ruang</strong> di kiri lalu klik pasangan <strong>Rumus / Sifat</strong> yang tepat di kanan!
+          </p>
+
+          <div id="puzzle-feedback" class="hidden mb-4 p-3 rounded-2xl text-sm font-bold"></div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div id="puzzle-left-col" class="space-y-2.5"></div>
+            <div id="puzzle-right-col" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Arena Petualangan (Pos 1 s.d. Pos 5) -->
+        <div id="arena-adventure" class="hidden card-elevated rounded-3xl p-5 sm:p-7">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+            <div class="flex items-center gap-2">
+              <span class="px-3 py-1 rounded-xl bg-amber-100 text-amber-900 font-display font-bold text-sm">Petualangan Geometri</span>
+              <span id="adv-pos-badge" class="px-3 py-1 rounded-xl bg-indigo-50 text-indigo-800 font-bold text-xs">Pos 1 / 5</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-sm font-bold text-amber-600">⭐ XP: <span id="adv-xp">0</span></span>
+              <button onclick="exitToGameLobby()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                Keluar
+              </button>
+            </div>
+          </div>
+
+          <!-- Peta Pos 1 - 5 -->
+          <div class="grid grid-cols-5 gap-2 mb-6">
+            <div id="pos-step-0" class="p-2.5 rounded-2xl text-center border-2 border-amber-400 bg-amber-50 font-bold text-xs">Pos 1</div>
+            <div id="pos-step-1" class="p-2.5 rounded-2xl text-center border border-slate-200 bg-slate-50 font-bold text-xs text-slate-500">Pos 2</div>
+            <div id="pos-step-2" class="p-2.5 rounded-2xl text-center border border-slate-200 bg-slate-50 font-bold text-xs text-slate-500">Pos 3</div>
+            <div id="pos-step-3" class="p-2.5 rounded-2xl text-center border border-slate-200 bg-slate-50 font-bold text-xs text-slate-500">Pos 4</div>
+            <div id="pos-step-4" class="p-2.5 rounded-2xl text-center border border-slate-200 bg-slate-50 font-bold text-xs text-slate-500">Pos 5</div>
+          </div>
+
+          <div id="adv-question-box" class="bg-indigo-50/70 rounded-2xl p-5 mb-4 border border-indigo-100">
+            <div id="adv-category" class="text-xs font-bold uppercase tracking-wider text-indigo-600 mb-1">Tantangan Sifat</div>
+            <h4 id="adv-question-text" class="font-display text-xl font-bold text-slate-900">Pertanyaan...</h4>
+          </div>
+
+          <div id="adv-options" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"></div>
+          <div id="adv-feedback" class="hidden p-3.5 rounded-2xl text-sm font-semibold mb-4"></div>
+          <div id="adv-finish-box" class="hidden text-center py-6 bg-emerald-50 rounded-2xl border border-emerald-200">
+            <div class="text-4xl mb-2">🏆</div>
+            <h4 class="font-display text-2xl font-bold text-emerald-900 mb-1">Petualangan Selesai!</h4>
+            <p id="adv-summary-text" class="text-sm text-emerald-800 mb-4"></p>
+            <button onclick="startAdventureGame()" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">
+              Main Lagi
+            </button>
+          </div>
+        </div>
+
+        <!-- Arena Duel 1 vs 1 -->
+        <div id="arena-duel" class="hidden card-elevated rounded-3xl p-5 sm:p-7">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <span class="px-3 py-1 rounded-xl bg-rose-100 text-rose-800 font-display font-bold text-sm">Duel 1 vs 1</span>
+              <span class="text-sm font-bold text-slate-700">⏱️ <span id="duel-timer">45</span>s</span>
+            </div>
+            <button onclick="exitToGameLobby()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+              Keluar
+            </button>
+          </div>
+
+          <!-- Scoreboard Dua Pemain -->
+          <div class="grid grid-cols-2 gap-4 mb-5">
+            <div id="p1-card" class="rounded-2xl p-4 bg-blue-50 border-2 border-blue-400 text-center">
+              <div class="text-xs font-extrabold uppercase text-blue-700">Pemain 1 (Biru)</div>
+              <div id="p1-score" class="font-display text-3xl font-bold text-blue-900">0</div>
+            </div>
+            <div id="p2-card" class="rounded-2xl p-4 bg-rose-50 border-2 border-rose-300 text-center">
+              <div class="text-xs font-extrabold uppercase text-rose-700">Pemain 2 (Merah)</div>
+              <div id="p2-score" class="font-display text-3xl font-bold text-rose-900">0</div>
+            </div>
+          </div>
+
+          <div id="duel-active-area">
+            <div class="bg-slate-900 text-white rounded-2xl p-5 mb-4 text-center">
+              <div id="duel-q-num" class="text-xs font-bold text-cyan-300 mb-1">Soal 1</div>
+              <h4 id="duel-question" class="font-display text-xl sm:text-2xl font-bold">Soal Duel</h4>
+            </div>
+
+            <div id="duel-options" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"></div>
+
+            <!-- Tombol Klaim Giliran Cepat untuk 2 Pemain Lokal -->
+            <div class="grid grid-cols-2 gap-3 pt-2">
+              <button id="claim-p1-btn" onclick="selectDuelPlayer(1)"
+                class="py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-display font-bold text-sm shadow transition">
+                🔵 Giliran Pemain 1
+              </button>
+              <button id="claim-p2-btn" onclick="selectDuelPlayer(2)"
+                class="py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-display font-bold text-sm shadow transition">
+                🔴 Giliran Pemain 2
+              </button>
+            </div>
+            <p id="duel-turn-hint" class="text-center text-xs text-slate-500 mt-2 font-medium">
+              Pilih giliran Pemain 1 atau Pemain 2, lalu klik jawaban yang benar!
+            </p>
+          </div>
+
+          <div id="duel-result-box" class="hidden text-center py-6 bg-indigo-50 rounded-2xl border border-indigo-200">
+            <div class="text-4xl mb-2">🥇</div>
+            <h4 id="duel-winner-title" class="font-display text-2xl font-bold text-indigo-950 mb-1">Pemenang!</h4>
+            <p id="duel-winner-desc" class="text-sm text-indigo-800 mb-4"></p>
+            <button onclick="startDuelGame()" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">
+              Tanding Ulang
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 5. MODE GURU (DASHBOARD & BANK SOAL) ================= -->
+      <section id="view-teacher" class="view-section hidden px-4 sm:px-8 py-4 sm:py-6 max-w-6xl mx-auto w-full animate-pop">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div>
+            <h2 class="font-display text-2xl sm:text-3xl font-bold text-emerald-800">Mode Guru — Dashboard &amp; Bank Soal</h2>
+            <p class="text-xs sm:text-sm text-slate-600">Pantau aktivitas latihan siswa dan tambahkan soal kustom baru ke permainan.</p>
+          </div>
+          <button onclick="switchView('home')" class="px-4 py-2 rounded-2xl bg-white border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50">
+            ← Beranda
+          </button>
+        </div>
+
+        <!-- Ringkasan Statistik Siswa -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <div class="card-elevated rounded-2xl p-4 border-l-4 border-l-indigo-500">
+            <div class="text-xs text-slate-500 font-semibold">Total Poin Siswa</div>
+            <div id="teacher-total-points" class="font-display text-2xl font-bold text-indigo-950 mt-1">0</div>
+          </div>
+          <div class="card-elevated rounded-2xl p-4 border-l-4 border-l-purple-500">
+            <div class="text-xs text-slate-500 font-semibold">Soal Terjawab</div>
+            <div id="teacher-answered-count" class="font-display text-2xl font-bold text-purple-950 mt-1">0</div>
+          </div>
+          <div class="card-elevated rounded-2xl p-4 border-l-4 border-l-emerald-500">
+            <div class="text-xs text-slate-500 font-semibold">Akurasi Jawaban</div>
+            <div id="teacher-accuracy" class="font-display text-2xl font-bold text-emerald-700 mt-1">0%</div>
+          </div>
+          <div class="card-elevated rounded-2xl p-4 border-l-4 border-l-amber-500">
+            <div class="text-xs text-slate-500 font-semibold">Jumlah Bank Soal</div>
+            <div id="teacher-bank-count" class="font-display text-2xl font-bold text-amber-700 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Form Tambah Soal Kustom -->
+          <div class="lg:col-span-5 card-elevated rounded-3xl p-5 sm:p-6">
+            <h3 class="font-display text-xl font-bold text-slate-900 mb-1">➕ Tambah Soal Kustom</h3>
+            <p class="text-xs text-slate-500 mb-4">Soal baru otomatis masuk ke mode Petualangan &amp; Duel 1 vs 1.</p>
+
+            <form onsubmit="addCustomQuestion(event)" class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Topik / Bangun Ruang</label>
+                <input id="q-topic" type="text" required placeholder="Contoh: Volume Kubus"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Pertanyaan Soal</label>
+                <textarea id="q-prompt" rows="2" required placeholder="Contoh: Berapakah volume kubus dengan panjang rusuk 5 cm?"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"></textarea>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Pilihan A</label>
+                  <input id="q-opt-0" type="text" required placeholder="125 cm³"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Pilihan B</label>
+                  <input id="q-opt-1" type="text" required placeholder="25 cm³"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Pilihan C</label>
+                  <input id="q-opt-2" type="text" required placeholder="75 cm³"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Pilihan D</label>
+                  <input id="q-opt-3" type="text" required placeholder="150 cm³"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Jawaban Benar</label>
+                <select id="q-correct" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white">
+                  <option value="0">Pilihan A</option>
+                  <option value="1">Pilihan B</option>
+                  <option value="2">Pilihan C</option>
+                  <option value="3">Pilihan D</option>
+                </select>
+              </div>
+
+              <button type="submit"
+                class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-display font-bold text-sm shadow transition">
+                Simpan ke Bank Soal
+              </button>
+            </form>
+          </div>
+
+          <!-- Daftar Bank Soal & Log Latihan -->
+          <div class="lg:col-span-7 space-y-5">
+            <div class="card-elevated rounded-3xl p-5 sm:p-6">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-display text-xl font-bold text-slate-900">📚 Daftar Bank Soal</h3>
+                <button onclick="resetTeacherStats()" class="text-xs font-bold text-rose-600 hover:underline">
+                  Reset Statistik
+                </button>
+              </div>
+              <div id="teacher-question-list" class="space-y-2.5 max-h-80 overflow-y-auto pr-1"></div>
+            </div>
+
+            <div class="card-elevated rounded-3xl p-5 sm:p-6">
+              <h3 class="font-display text-lg font-bold text-slate-900 mb-2">📊 Riwayat Aktivitas Siswa</h3>
+              <div id="teacher-activity-log" class="space-y-2 text-xs text-slate-600 max-h-40 overflow-y-auto">
+                <p class="text-slate-400 italic">Belum ada aktivitas game pada sesi ini.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 6. HALAMAN PROFIL PENGEMBANG APLIKASI ================= -->
+      <section id="view-profile" class="view-section hidden profile-dotted-bg min-h-screen w-full px-4 sm:px-8 py-6 sm:py-8 text-white animate-pop">
+        <div class="max-w-6xl mx-auto space-y-6">
+
+          <!-- Header Bar Atas -->
+          <div class="rounded-2xl bg-[#161b47]/90 border border-white/15 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xl">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-md shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0" />
+                </svg>
+              </div>
+              <span class="font-display font-bold tracking-wide text-sm sm:text-base text-sky-400 uppercase">
+                PROFIL PENGEMBANG APLIKASI
+              </span>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              <span id="prof-app-badge" class="px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs sm:text-sm font-semibold text-slate-200">
+                Rahasia Bangun Ruang • 2026
+              </span>
+            </div>
+          </div>
+
+          <!-- Grid Utama: Kolom Kiri (Foto & Instansi) + Kolom Kanan (Biodata & Form PIN) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+
+            <!-- Kolom Kiri (4 Kolom) -->
+            <div class="lg:col-span-4 flex flex-col items-center justify-center py-4">
+              <!-- Avatar Lingkaran Berbingkai Gradasi + Centang Hijau -->
+              <div class="relative mb-6">
+                <div class="profile-avatar-ring w-52 h-52 sm:w-60 sm:h-60 rounded-full">
+                  <div class="w-full h-full rounded-full overflow-hidden bg-slate-200 flex items-center justify-center relative">
+                    <img id="prof-photo-img" src="" alt="Foto Pengembang"
+                      class="w-full h-full object-cover hidden"
+                      onerror="handleProfilePhotoError()" />
+                    <!-- Fallback Avatar Profesional bila URL kosong/gagal -->
+                    <div id="prof-photo-fallback" class="w-full h-full bg-gradient-to-b from-slate-100 to-slate-300 flex flex-col items-center justify-center text-slate-700 p-4">
+                      <svg class="w-24 h-24 text-indigo-900/80" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z" />
+                      </svg>
+                      <span id="prof-initials" class="font-display font-bold text-lg text-indigo-950 mt-1">ZA</span>
+                    </div>
+                  </div>
+                </div>
+                <!-- Lencana Centang Hijau -->
+                <div class="absolute bottom-2 right-3 w-11 h-11 rounded-full bg-emerald-500 border-4 border-[#0d1033] text-white flex items-center justify-center shadow-lg">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+              </div>
+
+              <!-- Kartu Instansi Pendidikan -->
+              <div class="w-full max-w-xs rounded-2xl bg-[#1a204c]/95 border border-white/15 p-3.5 flex items-center gap-3.5 shadow-xl">
+                <div class="w-12 h-12 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+                  <img id="prof-logo-img" src="" alt="Logo Sekolah"
+                    class="w-full h-full object-contain hidden"
+                    onerror="handleSchoolLogoError()" />
+                  <!-- Fallback Ikon Sekolah -->
+                  <svg id="prof-logo-fallback" class="w-8 h-8 text-indigo-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[10px] font-extrabold tracking-wider uppercase text-cyan-400">
+                    INSTANSI PENDIDIKAN
+                  </div>
+                  <div id="prof-school-card-name" class="font-display font-bold text-sm text-white truncate">
+                    SMA Negeri Unggul Pidie Jaya
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kolom Kanan (8 Kolom) -->
+            <div class="lg:col-span-8 space-y-5">
+
+              <!-- Kartu Biodata Utama -->
+              <div class="rounded-3xl bg-[#1a204c]/90 border border-white/15 p-6 sm:p-8 shadow-2xl">
+                <!-- Pil Jabatan / Role -->
+                <span id="prof-role-badge" class="inline-block px-4 py-1.5 rounded-full bg-teal-500/20 border border-teal-400/35 text-cyan-300 font-bold text-xs sm:text-sm mb-3">
+                  Guru Mata Pelajaran
+                </span>
+
+                <!-- Nama Pengembang -->
+                <h2 id="prof-name" class="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight mb-1">
+                  Zainal Abidin, S.Pd.
+                </h2>
+
+                <!-- Subjudul Instansi & Wilayah -->
+                <p id="prof-subtitle" class="text-slate-300 text-sm sm:text-base font-medium mb-6">
+                  SMA Negeri Unggul Pidie Jaya • Kabupaten Pidie Jaya, Aceh
+                </p>
+
+                <!-- Kotak Tagline Inovasi -->
+                <div class="tagline-gradient-box rounded-2xl p-4 sm:p-5 mb-6">
+                  <div class="text-[11px] font-extrabold tracking-widest uppercase text-cyan-300 mb-1.5">
+                    TAGLINE INOVASI
+                  </div>
+                  <p id="prof-tagline" class="font-display italic font-bold text-base sm:text-xl text-amber-300">
+                    "Inovasi Digital untuk Kemajuan Pendidikan Indonesia."
+                  </p>
+                </div>
+
+                <!-- Kisi Detail 2x2 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <!-- 1. Unit Kerja -->
+                  <div class="rounded-2xl bg-[#101436] border border-white/10 p-4 flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                      </svg>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs text-slate-400 font-medium">Unit Kerja</div>
+                      <div id="prof-unit" class="font-bold text-sm text-white truncate">SMA Negeri Unggul Pidie Jaya</div>
+                    </div>
+                  </div>
+
+                  <!-- 2. Wilayah -->
+                  <div class="rounded-2xl bg-[#101436] border border-white/10 p-4 flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs text-slate-400 font-medium">Wilayah</div>
+                      <div id="prof-region" class="font-bold text-sm text-white truncate">Kabupaten Pidie Jaya, Aceh</div>
+                    </div>
+                  </div>
+
+                  <!-- 3. Bidang Studi -->
+                  <div class="rounded-2xl bg-[#101436] border border-white/10 p-4 flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                      </svg>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs text-slate-400 font-medium">Bidang Studi</div>
+                      <div id="prof-subject" class="font-bold text-sm text-white truncate">Matematika &amp; Geometri 3D • Kurikulum Merdeka</div>
+                    </div>
+                  </div>
+
+                  <!-- 4. Tahun Pengembangan -->
+                  <div class="rounded-2xl bg-[#101436] border border-white/10 p-4 flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs text-slate-400 font-medium">Tahun Pengembangan</div>
+                      <div id="prof-year" class="font-bold text-sm text-white truncate">2026</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Kartu Bawah: Ganti Tautan Foto Profil / Logo Sekolah (Dilindungi PIN) -->
+              <div class="rounded-3xl bg-[#1a204c]/90 border border-white/15 p-5 sm:p-6 shadow-2xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center">
+                      🖼️
+                    </span>
+                    <h3 class="font-display font-bold text-sm sm:text-base text-cyan-300">
+                      Ganti Tautan Foto Profil / Logo Sekolah (Pratinjau Langsung)
+                    </h3>
+                  </div>
+
+                  <button onclick="switchView('home')"
+                    class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-display font-bold text-xs sm:text-sm shadow-md flex items-center gap-1.5 transition cursor-pointer">
+                    <span>🏠</span>
+                    <span>Beranda</span>
+                  </button>
+                </div>
+
+                <!-- 1. Gerbang Verifikasi PIN (Tampil saat Terkunci) -->
+                <div id="profile-pin-gate" class="rounded-2xl bg-[#101436] border border-indigo-400/25 p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-400/15 text-amber-300 flex items-center justify-center shrink-0 text-lg">
+                      🔒
+                    </div>
+                    <div>
+                      <div class="text-xs sm:text-sm font-bold text-white">Pengaturan Tautan Foto &amp; Logo Terkunci</div>
+                      <div class="text-[11px] text-slate-400">Masukkan PIN pengembang yang ditentukan di kode <code class="text-amber-300">index.html</code> untuk membuka kotak input link.</div>
+                    </div>
+                  </div>
+                  <form onsubmit="unlockProfileEditor(event)" class="flex items-center gap-2 shrink-0">
+                    <input id="profile-pin-input" type="password" inputmode="numeric" maxlength="12"
+                      placeholder="Masukkan PIN..."
+                      class="w-36 sm:w-40 px-3.5 py-2 rounded-xl bg-[#0b0e28] border border-white/15 text-white text-xs sm:text-sm focus:outline-none focus:border-cyan-400" />
+                    <button type="submit"
+                      class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm transition cursor-pointer">
+                      Buka Kunci
+                    </button>
+                  </form>
+                </div>
+
+                <!-- 2. Kotak Input Link Foto Profil & Logo Sekolah (Hanya Terbuka Setelah PIN Benar) -->
+                <div id="profile-url-editor" class="hidden space-y-3">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <!-- Input Foto Profil -->
+                    <div class="flex items-center gap-2">
+                      <input id="input-dev-photo-url" type="url"
+                        placeholder="Tempel URL foto profil Anda..."
+                        class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#101436] border border-white/15 text-white placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:border-cyan-400" />
+                      <button onclick="applyProfilePhotoUrl()"
+                        class="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm shrink-0 transition cursor-pointer">
+                        Pasang
+                      </button>
+                    </div>
+
+                    <!-- Input Logo Sekolah -->
+                    <div class="flex items-center gap-2">
+                      <input id="input-school-logo-url" type="url"
+                        placeholder="Tempel URL logo sekolah..."
+                        class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#101436] border border-white/15 text-white placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:border-purple-400" />
+                      <button onclick="applySchoolLogoUrl()"
+                        class="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs sm:text-sm shrink-0 transition cursor-pointer">
+                        Pasang
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <p class="text-[11px] text-slate-300/90 leading-relaxed">
+                      Tip: Anda juga dapat menempelkan link foto permanen pada variabel
+                      <code class="text-amber-300 font-mono font-bold">DEVELOPER_PHOTO_URL</code> dan
+                      <code class="text-amber-300 font-mono font-bold">SCHOOL_LOGO_URL</code>
+                      di bagian atas kode JavaScript file <code class="text-cyan-300 font-mono">index.html</code> ini.
+                    </p>
+                    <button onclick="lockProfileEditor()"
+                      class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-bold transition cursor-pointer">
+                      🔒 Kunci Kembali
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Footer Kredit Inspirasi -->
+      <footer id="main-footer" class="py-5 px-4 text-center">
+        <span class="inline-block px-5 py-2 rounded-full bg-white/80 border border-indigo-100 text-xs sm:text-sm font-bold tracking-wide text-slate-600 shadow-xs">
+          TERINSPIRASI DARI RUANG IO — GAME EDUKASI 3D INTERAKTIF
+        </span>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    /* =========================================================================
+       0. KONFIGURASI PROFIL PENGEMBANG & PIN KEAMANAN (EDIT DI SINI)
+       =========================================================================
+       - Tempel link foto profil permanen Anda di dalam tanda kutip DEVELOPER_PHOTO_URL.
+       - Tempel link logo sekolah permanen Anda di dalam tanda kutip SCHOOL_LOGO_URL.
+       - Ubah PROFILE_EDIT_PIN untuk menentukan PIN khusus pembuka kotak input link.
+    ========================================================================= */
+    const DEVELOPER_PHOTO_URL = "https://lh3.googleusercontent.com/d/1Tdg14mcPsiHvgiR7Zve9CjBHhfczrjtt"; // <-- TEMPEL LINK FOTO PROFIL ANDA DI SINI (contoh: "https://...")
+    const SCHOOL_LOGO_URL = "https://lh3.googleusercontent.com/d/1xJc-LiTJQa32kQOWw4tiNwWmhJ8VsyWr";     // <-- TEMPEL LINK LOGO SEKOLAH ANDA DI SINI (contoh: "https://...")
+    const PROFILE_EDIT_PIN = "2026"; // <-- PIN KHUSUS UNTUK MEMBUKA KOTAK UPLOAD/INPUT LINK FOTO & LOGO
+
+    const DEVELOPER_PROFILE = {
+      appBadge: "Rahasia Bangun Ruang • 2026",
+      roleBadge: "Guru Mata Pelajaran",
+      name: "Zainal Abidin, S.Pd.",
+      initials: "ZA",
+      school: "SMA Negeri Unggul Pidie Jaya",
+      region: "Kabupaten Pidie Jaya, Aceh",
+      subject: "Matematika & Geometri 3D • Kurikulum Merdeka",
+      year: "2026",
+      tagline: '"Inovasi Digital untuk Kemajuan Pendidikan Indonesia."',
+    };
+
+    /* =========================================================================
+       1. DATA 10 BANGUN RUANG (SESUAI URUTAN & SIFAT KELAS 6 SD)
+       ========================================================================= */
+    const SHAPES_DATA = [
+      {
+        id: 'kubus',
+        num: 1,
+        name: 'Kubus',
+        desc: 'Bangun ruang yang dibatasi oleh 6 sisi persegi yang sama besar dan kongruen.',
+        sifat: '6 Sisi, 12 Rusuk, 8 Titik Sudut',
+        sisiCount: 6,
+        rusukCount: 12,
+        titikCount: 8,
+        formula: 's³',
+        lpFormula: '6 × s²',
+        colorHex: '#2563eb',
+        threeColor: 0x3b82f6,
+        dim1Label: 'Sisi (s)',
+        hasDim2: false,
+      },
+      {
+        id: 'balok',
+        num: 2,
+        name: 'Balok',
+        desc: 'Bangun ruang yang dibatasi oleh 3 pasang sisi persegi panjang yang sejajar.',
+        sifat: '6 Sisi, 12 Rusuk, 8 Titik Sudut',
+        sisiCount: 6,
+        rusukCount: 12,
+        titikCount: 8,
+        formula: 'p × l × t',
+        lpFormula: '2 × (pl + pt + lt)',
+        colorHex: '#e11d48',
+        threeColor: 0xf43f5e,
+        dim1Label: 'Panjang (p)',
+        dim2Label: 'Tinggi (t)',
+        hasDim2: true,
+      },
+      {
+        id: 'tabung',
+        num: 3,
+        name: 'Tabung',
+        desc: 'Bangun ruang sisi lengkung dengan alas dan tutup lingkaran sejajar yang sama luas.',
+        sifat: '3 Sisi, 2 Rusuk Lengkung, 0 Titik Sudut',
+        sisiCount: 3,
+        rusukCount: 2,
+        titikCount: 0,
+        formula: 'π × r² × t',
+        lpFormula: '2 × π × r × (r + t)',
+        colorHex: '#10b981',
+        threeColor: 0x10b981,
+        dim1Label: 'Jari-jari (r)',
+        dim2Label: 'Tinggi (t)',
+        hasDim2: true,
+      },
+      {
+        id: 'kerucut',
+        num: 4,
+        name: 'Kerucut',
+        desc: 'Limas istimewa dengan alas berbentuk lingkaran dan 1 titik puncak.',
+        sifat: '2 Sisi, 1 Rusuk Lengkung, 1 Titik Puncak',
+        sisiCount: 2,
+        rusukCount: 1,
+        titikCount: 1,
+        formula: '⅓ × π × r² × t',
+        lpFormula: 'π × r × (r + s)',
+        colorHex: '#f59e0b',
+        threeColor: 0xf59e0b,
+        dim1Label: 'Jari-jari (r)',
+        dim2Label: 'Tinggi (t)',
+        hasDim2: true,
+      },
+      {
+        id: 'bola',
+        num: 5,
+        name: 'Bola',
+        desc: 'Bangun ruang sisi lengkung sempurna yang dibatasi oleh satu bidang lengkung.',
+        sifat: '1 Sisi, 0 Rusuk, 0 Titik Sudut',
+        sisiCount: 1,
+        rusukCount: 0,
+        titikCount: 0,
+        formula: '4/3 × π × r³',
+        lpFormula: '4 × π × r²',
+        colorHex: '#7c3aed',
+        threeColor: 0x8b5cf6,
+        dim1Label: 'Jari-jari (r)',
+        hasDim2: false,
+      },
+      {
+        id: 'prisma_segitiga',
+        num: 6,
+        name: 'Prisma Segitiga',
+        desc: 'Bangun ruang yang alas dan tutupnya berbentuk segitiga kongruen serta sisi tegak persegi panjang.',
+        sifat: '5 Sisi, 9 Rusuk, 6 Titik Sudut',
+        sisiCount: 5,
+        rusukCount: 9,
+        titikCount: 6,
+        formula: 'L.alas × t',
+        lpFormula: '(2 × L.alas) + (K.alas × t)',
+        colorHex: '#4f46e5',
+        threeColor: 0x6366f1,
+        dim1Label: 'Alas Segitiga',
+        dim2Label: 'Tinggi Prisma (t)',
+        hasDim2: true,
+      },
+      {
+        id: 'prisma_segienam',
+        num: 7,
+        name: 'Prisma Segienam',
+        desc: 'Prisma dengan alas dan tutup berbentuk segienam beraturan dan 6 sisi tegak.',
+        sifat: '8 Sisi, 18 Rusuk, 12 Titik Sudut',
+        sisiCount: 8,
+        rusukCount: 18,
+        titikCount: 12,
+        formula: 'L.alas × t',
+        lpFormula: '(2 × L.alas) + (K.alas × t)',
+        colorHex: '#d97706',
+        threeColor: 0xd97706,
+        dim1Label: 'Sisi Segienam',
+        dim2Label: 'Tinggi Prisma (t)',
+        hasDim2: true,
+      },
+      {
+        id: 'limas_segiempat',
+        num: 8,
+        name: 'Limas Segiempat',
+        desc: 'Bangun ruang dengan alas segiempat dan 4 sisi tegak berbentuk segitiga bertemu di puncak.',
+        sifat: '5 Sisi, 8 Rusuk, 5 Titik Sudut',
+        sisiCount: 5,
+        rusukCount: 8,
+        titikCount: 5,
+        formula: '⅓ × L.alas × t',
+        lpFormula: 'L.alas + Jumlah L.Sisi Tegak',
+        colorHex: '#dc2626',
+        threeColor: 0xef4444,
+        dim1Label: 'Sisi Alas (s)',
+        dim2Label: 'Tinggi Limas (t)',
+        hasDim2: true,
+      },
+      {
+        id: 'limas_segitiga',
+        num: 9,
+        name: 'Limas Segitiga',
+        desc: 'Bangun ruang dengan alas segitiga dan 3 sisi tegak segitiga (Bidang Empat).',
+        sifat: '4 Sisi, 6 Rusuk, 4 Titik Sudut',
+        sisiCount: 4,
+        rusukCount: 6,
+        titikCount: 4,
+        formula: '⅓ × L.alas × t',
+        lpFormula: 'L.alas + 3 × L.Sisi Tegak',
+        colorHex: '#059669',
+        threeColor: 0x10b981,
+        dim1Label: 'Sisi Alas (s)',
+        dim2Label: 'Tinggi Limas (t)',
+        hasDim2: true,
+      },
+      {
+        id: 'limas_segienam',
+        num: 10,
+        name: 'Limas Segienam',
+        desc: 'Bangun ruang dengan alas segienam dan 6 sisi tegak berbentuk segitiga.',
+        sifat: '7 Sisi, 12 Rusuk, 7 Titik Sudut',
+        sisiCount: 7,
+        rusukCount: 12,
+        titikCount: 7,
+        formula: '⅓ × L.alas × t',
+        lpFormula: 'L.alas + 6 × L.Sisi Tegak',
+        colorHex: '#6366f1',
+        threeColor: 0x818cf8,
+        dim1Label: 'Sisi Alas (s)',
+        dim2Label: 'Tinggi Limas (t)',
+        hasDim2: true,
+      },
+    ];
+
+    /* =========================================================================
+       2. BANK SOAL DEFAULT & STATE APLIKASI
+       ========================================================================= */
+    const DEFAULT_QUESTIONS = [
+      {
+        topic: 'Sifat Kubus',
+        prompt: 'Berapa banyak rusuk dan titik sudut yang dimiliki oleh bangun ruang Kubus?',
+        options: ['12 rusuk dan 8 titik sudut', '6 rusuk dan 8 titik sudut', '12 rusuk dan 6 titik sudut', '8 rusuk dan 12 titik sudut'],
+        correct: 0,
+      },
+      {
+        topic: 'Volume Balok',
+        prompt: 'Sebuah balok memiliki panjang 10 cm, lebar 5 cm, dan tinggi 4 cm. Berapa volumenya?',
+        options: ['100 cm³', '200 cm³', '190 cm³', '400 cm³'],
+        correct: 1,
+      },
+      {
+        topic: 'Unsur Kerucut',
+        prompt: 'Bangun ruang kerucut memiliki berapa banyak sisi dan titik puncak?',
+        options: ['3 sisi dan 0 titik puncak', '2 sisi dan 2 titik puncak', '2 sisi dan 1 titik puncak', '1 sisi dan 1 titik puncak'],
+        correct: 2,
+      },
+      {
+        topic: 'Volume Tabung',
+        prompt: 'Rumus yang tepat untuk menghitung volume bangun ruang Tabung adalah...',
+        options: ['⅓ × π × r² × t', '4/3 × π × r³', 'π × r² × t', 'p × l × t'],
+        correct: 2,
+      },
+      {
+        topic: 'Prisma Segitiga',
+        prompt: 'Prisma segitiga memiliki sisi sebanyak ... buah dan rusuk sebanyak ... buah.',
+        options: ['5 sisi dan 9 rusuk', '6 sisi dan 9 rusuk', '5 sisi dan 6 rusuk', '4 sisi dan 6 rusuk'],
+        correct: 0,
+      },
+      {
+        topic: 'Limas Segiempat',
+        prompt: 'Jika luas alas limas segiempat 36 cm² dan tingginya 10 cm, berapakah volumenya?',
+        options: ['360 cm³', '180 cm³', '120 cm³', '90 cm³'],
+        correct: 2,
+      },
+      {
+        topic: 'Sifat Bola',
+        prompt: 'Manakah pernyataan yang benar tentang bangun ruang Bola?',
+        options: ['Memiliki 2 sisi lengkung', 'Memiliki 1 sisi lengkung dan 0 rusuk', 'Memiliki 1 titik sudut di pusat', 'Memiliki 1 rusuk lengkung'],
+        correct: 1,
+      },
+    ];
+
+    const appState = {
+      currentView: 'home',
+      selectedShapeId: 'kubus',
+      simMode: 'dimensi', // 'dimensi' | 'jaring'
+      dim1: 10,
+      dim2: 12,
+      netProgress: 1.0,
+      unsurHighlight: 'none', // 'none' | 'sisi' | 'rusuk' | 'titik'
+      questions: [...DEFAULT_QUESTIONS],
+      stats: {
+        totalPoints: 0,
+        answered: 0,
+        correct: 0,
+        logs: [],
+      },
+      musicPlaying: false,
+    };
+
+    /* =========================================================================
+       3. AUDIO & SPEECH SYNTHESIS (TANPA URL EKSTERNAL)
+       ========================================================================= */
+    let audioCtx = null;
+    let musicInterval = null;
+
+    function playTone(freq = 523.25, duration = 0.14, type = 'sine', vol = 0.08) {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {
+        // Abaikan jika browser membatasi audio otomatis
+      }
+    }
+
+    function toggleAmbientMusic() {
+      appState.musicPlaying = !appState.musicPlaying;
+      const label = document.getElementById('music-status-label');
+      const btn = document.getElementById('music-toggle-btn');
+
+      if (appState.musicPlaying) {
+        label.textContent = 'Musik On';
+        btn.classList.add('ring-2', 'ring-emerald-400');
+        const notes = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99];
+        let step = 0;
+        playTone(notes[0], 0.25, 'triangle', 0.04);
+        musicInterval = setInterval(() => {
+          step = (step + 1) % notes.length;
+          playTone(notes[step], 0.25, 'triangle', 0.035);
+        }, 420);
+        showToast('Musik latar ceria diaktifkan!', '🎵');
+      } else {
+        label.textContent = 'Musik Off';
+        btn.classList.remove('ring-2', 'ring-emerald-400');
+        if (musicInterval) clearInterval(musicInterval);
+        showToast('Musik latar dimatikan.', '🔇');
+      }
+    }
+
+    function speakText(text) {
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'id-ID';
+          utter.rate = 0.96;
+          window.speechSynthesis.speak(utter);
+          showToast('Membacakan materi...', '🔊');
+        } else {
+          showToast('Browser tidak mendukung fitur suara teks.', 'ℹ️');
+        }
+      } catch (err) {
+        showToast('Suara tidak tersedia di perangkat ini.', 'ℹ️');
+      }
+    }
+
+    function showToast(msg, icon = '💡') {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-text').textContent = msg;
+      document.getElementById('toast-icon').textContent = icon;
+      box.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        box.classList.add('hidden');
+      }, 2800);
+    }
+
+    /* =========================================================================
+       4. NAVIGASI HALAMAN / VIEW
+       ========================================================================= */
+    function switchView(viewName) {
+      appState.currentView = viewName;
+
+      document.querySelectorAll('.view-section').forEach((sec) => sec.classList.add('hidden'));
+      const target = document.getElementById('view-' + viewName);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => btn.classList.remove('active'));
+      const navBtn = document.getElementById('nav-' + viewName);
+      if (navBtn) navBtn.classList.add('active');
+
+      // Sembunyikan topbar & footer terang saat membuka layar penuh Profil Pengembang
+      const isProfile = viewName === 'profile';
+      const topbar = document.getElementById('main-topbar');
+      const footer = document.getElementById('main-footer');
+      if (topbar) topbar.classList.toggle('hidden', isProfile);
+      if (footer) footer.classList.toggle('hidden', isProfile);
+
+      if (viewName === 'sim3d') {
+        syncSimUI();
+        setTimeout(() => {
+          resizeThreeCanvas();
+          rebuildThreeShape();
+        }, 40);
+      } else if (viewName === 'teacher') {
+        renderTeacherDashboard();
+      } else if (viewName === 'home') {
+        document.getElementById('home-total-score').textContent = appState.stats.totalPoints;
+      } else if (viewName === 'profile') {
+        renderDeveloperProfile();
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openShapeIn3D(shapeId) {
+      appState.selectedShapeId = shapeId;
+      appState.simMode = 'dimensi';
+      switchView('sim3d');
+    }
+
+    /* =========================================================================
+       5. RENDER 10 KARTU MATERI BANGUN RUANG (SVG PRESISI & INTERAKTIF)
+       ========================================================================= */
+    function getShapeSvgPreview(id, color) {
+      const svgs = {
+        kubus: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <polygon points="60,20 96,40 60,60 24,40" fill="${color}" fill-opacity="0.75" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="24,40 60,60 60,100 24,80" fill="${color}" fill-opacity="0.95" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="96,40 60,60 60,100 96,80" fill="${color}" fill-opacity="0.55" stroke="#1e293b" stroke-width="2.5"/>
+        </svg>`,
+        balok: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <polygon points="60,34 104,50 60,66 16,50" fill="${color}" fill-opacity="0.75" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="16,50 60,66 60,92 16,76" fill="${color}" fill-opacity="0.95" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="104,50 60,66 60,92 104,76" fill="${color}" fill-opacity="0.55" stroke="#1e293b" stroke-width="2.5"/>
+        </svg>`,
+        tabung: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <path d="M32,34 L32,86 A28,12 0 0,0 88,86 L88,34 Z" fill="${color}" fill-opacity="0.75" stroke="#1e293b" stroke-width="2.5"/>
+          <ellipse cx="60" cy="34" rx="28" ry="12" fill="${color}" fill-opacity="0.95" stroke="#1e293b" stroke-width="2.5"/>
+        </svg>`,
+        kerucut: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <path d="M60,20 L28,88 A32,12 0 0,0 92,88 Z" fill="${color}" fill-opacity="0.82" stroke="#1e293b" stroke-width="2.5"/>
+          <ellipse cx="60" cy="88" rx="32" ry="11" fill="${color}" fill-opacity="0.5" stroke="#1e293b" stroke-width="2" stroke-dasharray="4 3"/>
+        </svg>`,
+        bola: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <circle cx="60" cy="60" r="36" fill="${color}" fill-opacity="0.85" stroke="#1e293b" stroke-width="2.5"/>
+          <ellipse cx="60" cy="60" rx="36" ry="12" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="2" stroke-dasharray="4 4"/>
+        </svg>`,
+        prisma_segitiga: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <polygon points="60,22 92,42 28,42" fill="${color}" fill-opacity="0.9" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="28,42 60,54 60,98 28,82" fill="${color}" fill-opacity="0.75" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="92,42 60,54 60,98 92,82" fill="${color}" fill-opacity="0.55" stroke="#1e293b" stroke-width="2.5"/>
+        </svg>`,
+        prisma_segienam: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <polygon points="60,20 88,32 88,50 60,62 32,50 32,32" fill="${color}" fill-opacity="0.9" stroke="#1e293b" stroke-width="2.3"/>
+          <polygon points="32,50 60,62 60,98 32,86" fill="${color}" fill-opacity="0.75" stroke="#1e293b" stroke-width="2.3"/>
+          <polygon points="88,50 60,62 60,98 88,86" fill="${color}" fill-opacity="0.55" stroke="#1e293b" stroke-width="2.3"/>
+        </svg>`,
+        limas_segiempat: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <polygon points="60,20 24,78 60,96" fill="${color}" fill-opacity="0.9" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="60,20 60,96 96,78" fill="${color}" fill-opacity="0.65" stroke="#1e293b" stroke-width="2.5"/>
+        </svg>`,
+        limas_segitiga: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <polygon points="60,20 26,82 64,96" fill="${color}" fill-opacity="0.9" stroke="#1e293b" stroke-width="2.5"/>
+          <polygon points="60,20 64,96 94,76" fill="${color}" fill-opacity="0.6" stroke="#1e293b" stroke-width="2.5"/>
+        </svg>`,
+        limas_segienam: `<svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow">
+          <polygon points="60,18 28,74 46,92 60,96" fill="${color}" fill-opacity="0.88" stroke="#1e293b" stroke-width="2.2"/>
+          <polygon points="60,18 60,96 76,92 92,74" fill="${color}" fill-opacity="0.6" stroke="#1e293b" stroke-width="2.2"/>
+        </svg>`,
+      };
+      return svgs[id] || svgs.kubus;
+    }
+
+    function renderShapesGrid() {
+      const grid = document.getElementById('shapes-grid');
+      grid.innerHTML = SHAPES_DATA.map((s) => `
+        <article class="card-elevated rounded-3xl p-5 flex flex-col sm:flex-row gap-4 items-stretch">
+          <!-- Kotak Visual Kiri -->
+          <div class="sm:w-36 rounded-2xl bg-indigo-50/80 border border-indigo-100 flex items-center justify-center p-4 shrink-0">
+            ${getShapeSvgPreview(s.id, s.colorHex)}
+          </div>
+
+          <!-- Detail Kanan -->
+          <div class="flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-8 h-8 rounded-xl bg-violet-600 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
+                    ${s.num}
+                  </span>
+                  <h3 class="font-display text-xl sm:text-2xl font-bold text-slate-900 leading-tight">${s.name}</h3>
+                </div>
+                <button onclick="speakText('${s.name}. ${s.desc} Sifatnya: ${s.sifat}. Rumus volume: ${s.formula}.')"
+                  title="Baca materi ${s.name}"
+                  class="w-8 h-8 rounded-full bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 flex items-center justify-center shrink-0 transition">
+                  🔊
+                </button>
+              </div>
+
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3">${s.desc}</p>
+
+              <!-- Kotak Sifat -->
+              <div class="rounded-2xl bg-sky-50 border border-sky-100 px-3.5 py-2.5 mb-2.5 flex items-center gap-2 text-xs">
+                <span class="font-bold text-sky-800 shrink-0">📚 Sifat:</span>
+                <span class="text-slate-700 font-semibold">${s.sifat}</span>
+              </div>
+
+              <!-- Kotak Rumus Volume -->
+              <div class="rounded-2xl bg-pink-50/80 border border-pink-100 p-3 mb-3">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-bold text-pink-700">🧬 Rumus Vol:</span>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 text-[10px] font-extrabold">💡 BEDAH</span>
+                </div>
+                <div class="bg-white rounded-xl py-2 px-3 text-center font-mono font-bold text-sm text-slate-900 border border-pink-100">
+                  ${s.formula}
+                </div>
+              </div>
+            </div>
+
+            <button onclick="openShapeIn3D('${s.id}')"
+              class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-display font-bold text-sm shadow-md shadow-indigo-200 flex items-center justify-center gap-2 transition">
+              <span>▶</span>
+              <span>Simulasi 3D</span>
+            </button>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    /* =========================================================================
+       6. SIMULASI 3D THREE.JS (DIMENSI, JARING-JARING & SOROT UNSUR)
+       ========================================================================= */
+    let scene, camera, renderer, shapeGroup, netGroup, highlightGroup;
+    let isDragging = false;
+    let prevPointer = { x: 0, y: 0 };
+    let targetRot = { x: 0.42, y: 0.62 };
+
+    function initThreeScene() {
+      const container = document.getElementById('three-canvas-wrap');
+      if (!container || typeof THREE === 'undefined') return;
+
+      scene = new THREE.Scene();
+
+      const w = container.clientWidth || 640;
+      const h = container.clientHeight || 480;
+      camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 1000);
+      camera.position.set(0, 3.2, 8.2);
+      camera.lookAt(0, 0, 0);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      // Pencahayaan studio 3D
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+      scene.add(ambientLight);
+
+      const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight1.position.set(6, 10, 8);
+      scene.add(dirLight1);
+
+      const dirLight2 = new THREE.DirectionalLight(0x38bdf8, 0.45);
+      dirLight2.position.set(-6, -4, -6);
+      scene.add(dirLight2);
+
+      // Grid lantai halus
+      const gridHelper = new THREE.GridHelper(14, 14, 0x334155, 0x1e293b);
+      gridHelper.position.y = -2.2;
+      scene.add(gridHelper);
+
+      shapeGroup = new THREE.Group();
+      netGroup = new THREE.Group();
+      highlightGroup = new THREE.Group();
+      scene.add(shapeGroup);
+      scene.add(netGroup);
+      scene.add(highlightGroup);
+
+      // Kontrol putar kamera dengan mouse & sentuhan
+      const domEl = renderer.domElement;
+      domEl.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener('mouseup', () => {
+        isDragging = false;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        targetRot.y += dx * 0.01;
+        targetRot.x = Math.max(-1.2, Math.min(1.2, targetRot.x + dy * 0.01));
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+
+      domEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+      }, { passive: true });
+      domEl.addEventListener('touchend', () => {
+        isDragging = false;
+      });
+      domEl.addEventListener('touchmove', (e) => {
+        if (!isDragging || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - prevPointer.x;
+        const dy = e.touches[0].clientY - prevPointer.y;
+        targetRot.y += dx * 0.012;
+        targetRot.x = Math.max(-1.2, Math.min(1.2, targetRot.x + dy * 0.012));
+        prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }, { passive: true });
+
+      window.addEventListener('resize', resizeThreeCanvas);
+      rebuildThreeShape();
+    }
+
+    function resizeThreeCanvas() {
+      const container = document.getElementById('three-canvas-wrap');
+      if (!container || !renderer || !camera) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+    }
+
+    function resetCameraView() {
+      targetRot = { x: 0.42, y: 0.62 };
+      showToast('Posisi sudut pandang direset.', '🎯');
+    }
+
+    function clearThreeGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        group.remove(obj);
+      }
+    }
+
+    function buildGeometryForShape(shapeId, s1, s2) {
+      const scale = 0.22;
+      const a = s1 * scale;
+      const b = s2 * scale;
+
+      switch (shapeId) {
+        case 'kubus':
+          return new THREE.BoxGeometry(a, a, a);
+        case 'balok':
+          return new THREE.BoxGeometry(a * 1.25, b, a * 0.78);
+        case 'tabung':
+          return new THREE.CylinderGeometry(a * 0.55, a * 0.55, b, 36);
+        case 'kerucut':
+          return new THREE.ConeGeometry(a * 0.6, b, 36);
+        case 'bola':
+          return new THREE.SphereGeometry(a * 0.65, 32, 24);
+        case 'prisma_segitiga':
+          return new THREE.CylinderGeometry(a * 0.62, a * 0.62, b, 3);
+        case 'prisma_segienam':
+          return new THREE.CylinderGeometry(a * 0.62, a * 0.62, b, 6);
+        case 'limas_segiempat':
+          return new THREE.ConeGeometry(a * 0.7, b, 4);
+        case 'limas_segitiga':
+          return new THREE.ConeGeometry(a * 0.7, b, 3);
+        case 'limas_segienam':
+          return new THREE.ConeGeometry(a * 0.7, b, 6);
+        default:
+          return new THREE.BoxGeometry(a, a, a);
+      }
+    }
+
+    function rebuildThreeShape() {
+      if (!scene) return;
+      clearThreeGroup(shapeGroup);
+      clearThreeGroup(netGroup);
+      clearThreeGroup(highlightGroup);
+
+      const meta = SHAPES_DATA.find((x) => x.id === appState.selectedShapeId) || SHAPES_DATA[0];
+      const geom = buildGeometryForShape(meta.id, appState.dim1, appState.dim2);
+
+      // Material Utama (transparan indah agar rusuk & dalam terlihat)
+      const isSisiMode = appState.unsurHighlight === 'sisi';
+      const meshMat = new THREE.MeshPhongMaterial({
+        color: isSisiMode ? 0x10b981 : meta.threeColor,
+        transparent: true,
+        opacity: isSisiMode ? 0.9 : 0.76,
+        shininess: 85,
+        side: THREE.DoubleSide,
+      });
+
+      const mainMesh = new THREE.Mesh(geom, meshMat);
+      shapeGroup.add(mainMesh);
+
+      // Rusuk (Edges)
+      const edgesGeom = new THREE.EdgesGeometry(geom, 18);
+      const isRusukMode = appState.unsurHighlight === 'rusuk';
+      const lineMat = new THREE.LineBasicMaterial({
+        color: isRusukMode ? 0xfacc15 : 0xe2e8f0,
+        linewidth: 2,
+      });
+      const edgesLine = new THREE.LineSegments(edgesGeom, lineMat);
+      shapeGroup.add(edgesLine);
+
+      // Sorot Titik Sudut (Vertices)
+      if (appState.unsurHighlight === 'titik') {
+        const posAttr = geom.attributes.position;
+        const uniqueVerts = [];
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = Number(posAttr.getX(i).toFixed(2));
+          const vy = Number(posAttr.getY(i).toFixed(2));
+          const vz = Number(posAttr.getZ(i).toFixed(2));
+          const key = `${vx},${vy},${vz}`;
+          if (!uniqueVerts.some((v) => v.key === key)) {
+            uniqueVerts.push({ key, x: vx, y: vy, z: vz });
+          }
+        }
+        const dotGeom = new THREE.SphereGeometry(0.11, 14, 14);
+        const dotMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+        uniqueVerts.slice(0, 48).forEach((v) => {
+          const dot = new THREE.Mesh(dotGeom, dotMat);
+          dot.position.set(v.x, v.y, v.z);
+          highlightGroup.add(dot);
+        });
+      }
+
+      // Bangun Jaring-Jaring 3D saat Mode Jaring Aktif
+      buildNetRepresentation(meta, appState.dim1, appState.dim2, appState.netProgress);
+
+      shapeGroup.visible = appState.simMode === 'dimensi';
+      highlightGroup.visible = appState.simMode === 'dimensi';
+      netGroup.visible = appState.simMode === 'jaring';
+
+      updateCalculationDisplay(meta);
+    }
+
+    function buildNetRepresentation(meta, s1, s2, progress) {
+      const s = Math.min(1.5, s1 * 0.14);
+      const h = Math.min(1.8, s2 * 0.14);
+      const foldAngle = (1 - progress) * (Math.PI / 2);
+
+      const faceMat = new THREE.MeshPhongMaterial({
+        color: meta.threeColor,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+      });
+      const borderMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+
+      function createPanel(w, d) {
+        const g = new THREE.PlaneGeometry(w, d);
+        g.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(g, faceMat);
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), borderMat);
+        m.add(e);
+        return m;
+      }
+
+      if (meta.id === 'kubus' || meta.id === 'balok') {
+        const w = meta.id === 'balok' ? s * 1.25 : s;
+        const d = meta.id === 'balok' ? s * 0.8 : s;
+        const sideH = meta.id === 'balok' ? h : s;
+
+        // Alas tengah
+        const base = createPanel(w, d);
+        netGroup.add(base);
+
+        // Depan
+        const pFront = new THREE.Group();
+        pFront.position.set(0, 0, d / 2);
+        pFront.rotation.x = -foldAngle;
+        const mFront = createPanel(w, sideH);
+        mFront.position.set(0, 0, sideH / 2);
+        pFront.add(mFront);
+        netGroup.add(pFront);
+
+        // Belakang + Tutup atas
+        const pBack = new THREE.Group();
+        pBack.position.set(0, 0, -d / 2);
+        pBack.rotation.x = foldAngle;
+        const mBack = createPanel(w, sideH);
+        mBack.position.set(0, 0, -sideH / 2);
+        pBack.add(mBack);
+
+        const pTop = new THREE.Group();
+        pTop.position.set(0, 0, -sideH);
+        pTop.rotation.x = foldAngle;
+        const mTop = createPanel(w, d);
+        mTop.position.set(0, 0, -d / 2);
+        pTop.add(mTop);
+        pBack.add(pTop);
+        netGroup.add(pBack);
+
+        // Kiri
+        const pLeft = new THREE.Group();
+        pLeft.position.set(-w / 2, 0, 0);
+        pLeft.rotation.z = -foldAngle;
+        const mLeft = createPanel(sideH, d);
+        mLeft.position.set(-sideH / 2, 0, 0);
+        pLeft.add(mLeft);
+        netGroup.add(pLeft);
+
+        // Kanan
+        const pRight = new THREE.Group();
+        pRight.position.set(w / 2, 0, 0);
+        pRight.rotation.z = foldAngle;
+        const mRight = createPanel(sideH, d);
+        mRight.position.set(sideH / 2, 0, 0);
+        pRight.add(mRight);
+        netGroup.add(pRight);
+      } else if (meta.id === 'tabung') {
+        const r = s * 0.55;
+        const selimutW = 2 * Math.PI * r;
+        const selimut = createPanel(selimutW, h);
+        netGroup.add(selimut);
+
+        const circGeom = new THREE.CircleGeometry(r, 32);
+        circGeom.rotateX(-Math.PI / 2);
+        const topCirc = new THREE.Mesh(circGeom, faceMat);
+        topCirc.position.set(0, 0, -h / 2 - r);
+        netGroup.add(topCirc);
+
+        const botCirc = new THREE.Mesh(circGeom, faceMat);
+        botCirc.position.set(0, 0, h / 2 + r);
+        netGroup.add(botCirc);
+      } else {
+        // Jaring-jaring umum poligon bintang (Limas / Prisma / Kerucut / Bola)
+        const sides = meta.id.includes('segitiga') ? 3 : meta.id.includes('segienam') ? 6 : 4;
+        const baseR = s * 0.7;
+        const baseGeom = new THREE.CircleGeometry(baseR, sides);
+        baseGeom.rotateX(-Math.PI / 2);
+        const baseMesh = new THREE.Mesh(baseGeom, faceMat);
+        baseMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(baseGeom), borderMat));
+        netGroup.add(baseMesh);
+
+        for (let i = 0; i < sides; i++) {
+          const ang = (i / sides) * Math.PI * 2;
+          const petal = new THREE.Group();
+          petal.rotation.y = ang;
+          const flap = createPanel(baseR * 1.1, h);
+          flap.position.set(baseR + h * 0.45 * progress, 0.2 * (1 - progress), 0);
+          petal.add(flap);
+          netGroup.add(petal);
+        }
+      }
+    }
+
+    function animateThreeLoop() {
+      requestAnimationFrame(animateThreeLoop);
+      if (shapeGroup && netGroup && highlightGroup) {
+        if (!isDragging) {
+          targetRot.y += 0.004;
+        }
+        [shapeGroup, netGroup, highlightGroup].forEach((grp) => {
+          grp.rotation.x += (targetRot.x - grp.rotation.x) * 0.1;
+          grp.rotation.y += (targetRot.y - grp.rotation.y) * 0.1;
+        });
+      }
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    function syncSimUI() {
+      const container = document.getElementById('sim-shape-buttons');
+      container.innerHTML = SHAPES_DATA.map((s) => {
+        const active = s.id === appState.selectedShapeId;
+        return `
+          <button onclick="selectSimShape('${s.id}')"
+            class="py-2 px-1.5 rounded-xl text-[11px] font-bold transition truncate ${
+              active
+                ? 'bg-cyan-500 text-slate-950 shadow'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }">
+            ${s.name}
+          </button>
+        `;
+      }).join('');
+
+      const meta = SHAPES_DATA.find((x) => x.id === appState.selectedShapeId) || SHAPES_DATA[0];
+      document.getElementById('sim-active-badge').textContent = meta.name;
+      document.getElementById('slider1-label').textContent = meta.dim1Label;
+      document.getElementById('slider1-val').textContent = `${appState.dim1} cm`;
+      document.getElementById('slider1-input').value = appState.dim1;
+
+      const s2Wrap = document.getElementById('slider2-wrap');
+      if (meta.hasDim2) {
+        s2Wrap.classList.remove('hidden');
+        document.getElementById('slider2-label').textContent = meta.dim2Label || 'Tinggi (t)';
+        document.getElementById('slider2-val').textContent = `${appState.dim2} cm`;
+        document.getElementById('slider2-input').value = appState.dim2;
+      } else {
+        s2Wrap.classList.add('hidden');
+      }
+
+      // Toggle Dimensi vs Jaring
+      const dimBtn = document.getElementById('mode-dimensi-btn');
+      const jarBtn = document.getElementById('mode-jaring-btn');
+      const netWrap = document.getElementById('net-anim-wrap');
+
+      if (appState.simMode === 'dimensi') {
+        dimBtn.className = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-cyan-500 text-slate-950 shadow transition flex items-center justify-center gap-1.5';
+        jarBtn.className = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5';
+        netWrap.classList.add('hidden');
+      } else {
+        jarBtn.className = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-pink-500 text-white shadow transition flex items-center justify-center gap-1.5';
+        dimBtn.className = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5';
+        netWrap.classList.remove('hidden');
+      }
+
+      updateCalculationDisplay(meta);
+    }
+
+    function selectSimShape(id) {
+      appState.selectedShapeId = id;
+      syncSimUI();
+      rebuildThreeShape();
+    }
+
+    function setSimMode(mode) {
+      appState.simMode = mode;
+      syncSimUI();
+      rebuildThreeShape();
+    }
+
+    function onDimensionChange() {
+      appState.dim1 = Number(document.getElementById('slider1-input').value);
+      appState.dim2 = Number(document.getElementById('slider2-input').value);
+      document.getElementById('slider1-val').textContent = `${appState.dim1} cm`;
+      document.getElementById('slider2-val').textContent = `${appState.dim2} cm`;
+      rebuildThreeShape();
+    }
+
+    function onNetSliderChange(val) {
+      appState.netProgress = Number(val) / 100;
+      document.getElementById('net-progress-label').textContent = `${val}%`;
+      rebuildThreeShape();
+    }
+
+    function animateNetTo(targetVal) {
+      const start = appState.netProgress;
+      const duration = 500;
+      const startTime = performance.now();
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        appState.netProgress = start + (targetVal - start) * t;
+        const pct = Math.round(appState.netProgress * 100);
+        document.getElementById('net-slider').value = pct;
+        document.getElementById('net-progress-label').textContent = `${pct}%`;
+        rebuildThreeShape();
+        if (t < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function setUnsurHighlight(type) {
+      appState.unsurHighlight = type;
+      const meta = SHAPES_DATA.find((x) => x.id === appState.selectedShapeId) || SHAPES_DATA[0];
+      const infoEl = document.getElementById('unsur-info-text');
+
+      if (type === 'sisi') {
+        infoEl.textContent = `${meta.name} memiliki ${meta.sisiCount} bidang sisi pembatas bangun ruang.`;
+      } else if (type === 'rusuk') {
+        infoEl.textContent = `${meta.name} memiliki ${meta.rusukCount} rusuk (garis pertemuan dua sisi).`;
+      } else if (type === 'titik') {
+        infoEl.textContent = `${meta.name} memiliki ${meta.titikCount} titik sudut / titik puncak (disorot merah).`;
+      } else {
+        infoEl.textContent = 'Mode tampilan normal. Klik Sisi, Rusuk, atau Titik Sudut untuk menyorot unsur.';
+      }
+
+      rebuildThreeShape();
+    }
+
+    function updateCalculationDisplay(meta) {
+      const a = appState.dim1;
+      const b = appState.dim2;
+      let vol = 0;
+      let lp = 0;
+
+      switch (meta.id) {
+        case 'kubus':
+          vol = Math.pow(a, 3);
+          lp = 6 * a * a;
+          break;
+        case 'balok': {
+          const l = Math.round(a * 0.6);
+          vol = a * l * b;
+          lp = 2 * (a * l + a * b + l * b);
+          break;
+        }
+        case 'tabung':
+          vol = Math.PI * a * a * b;
+          lp = 2 * Math.PI * a * (a + b);
+          break;
+        case 'kerucut': {
+          const s = Math.sqrt(a * a + b * b);
+          vol = (1 / 3) * Math.PI * a * a * b;
+          lp = Math.PI * a * (a + s);
+          break;
+        }
+        case 'bola':
+          vol = (4 / 3) * Math.PI * Math.pow(a, 3);
+          lp = 4 * Math.PI * a * a;
+          break;
+        case 'prisma_segitiga': {
+          const lAlas = 0.5 * a * (a * 0.86);
+          vol = lAlas * b;
+          lp = 2 * lAlas + 3 * a * b;
+          break;
+        }
+        case 'prisma_segienam': {
+          const lAlas = ((3 * Math.sqrt(3)) / 2) * a * a;
+          vol = lAlas * b;
+          lp = 2 * lAlas + 6 * a * b;
+          break;
+        }
+        case 'limas_segiempat': {
+          const lAlas = a * a;
+          const tSisi = Math.sqrt(Math.pow(a / 2, 2) + b * b);
+          vol = (1 / 3) * lAlas * b;
+          lp = lAlas + 4 * (0.5 * a * tSisi);
+          break;
+        }
+        case 'limas_segitiga': {
+          const lAlas = (Math.sqrt(3) / 4) * a * a;
+          vol = (1 / 3) * lAlas * b;
+          lp = lAlas * 2.4;
+          break;
+        }
+        case 'limas_segienam': {
+          const lAlas = ((3 * Math.sqrt(3)) / 2) * a * a;
+          vol = (1 / 3) * lAlas * b;
+          lp = lAlas * 2.2;
+          break;
+        }
+      }
+
+      document.getElementById('sim-volume-val').innerHTML = `${vol.toFixed(1)} <span class="text-sm font-sans text-emerald-300">cm³</span>`;
+      document.getElementById('sim-lp-val').innerHTML = `${lp.toFixed(1)} <span class="text-xs font-sans text-cyan-300">cm²</span>`;
+      document.getElementById('sim-formula-val').textContent = `Rumus: ${meta.formula}`;
+    }
+
+    /* =========================================================================
+       7. ZONA GAME: PUZZLE COCOK, PETUALANGAN & DUEL 1 VS 1
+       ========================================================================= */
+    let activeGameTimer = null;
+
+    function recordStudentProgress(modeName, pointsEarned, isCorrect) {
+      appState.stats.answered += 1;
+      if (isCorrect) {
+        appState.stats.correct += 1;
+        appState.stats.totalPoints += pointsEarned;
+      }
+      appState.stats.logs.unshift({
+        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        mode: modeName,
+        result: isCorrect ? `Benar (+${pointsEarned} poin)` : 'Kurang tepat',
+      });
+
+      document.getElementById('session-points-badge').textContent = appState.stats.totalPoints;
+      document.getElementById('home-total-score').textContent = appState.stats.totalPoints;
+    }
+
+    function exitToGameLobby() {
+      if (activeGameTimer) clearInterval(activeGameTimer);
+      document.getElementById('arena-puzzle').classList.add('hidden');
+      document.getElementById('arena-adventure').classList.add('hidden');
+      document.getElementById('arena-duel').classList.add('hidden');
+      document.getElementById('game-lobby').classList.remove('hidden');
+    }
+
+    // --- MODE 1: PUZZLE COCOK ---
+    let puzzleState = { selectedLeft: null, matchedIds: [], score: 0, timeLeft: 60 };
+
+    function startPuzzleGame() {
+      if (activeGameTimer) clearInterval(activeGameTimer);
+      document.getElementById('game-lobby').classList.add('hidden');
+      document.getElementById('arena-puzzle').classList.remove('hidden');
+      document.getElementById('puzzle-feedback').classList.add('hidden');
+
+      const subset = [...SHAPES_DATA].sort(() => Math.random() - 0.5).slice(0, 5);
+      const shuffledRight = [...subset].sort(() => Math.random() - 0.5);
+
+      puzzleState = {
+        items: subset,
+        rightItems: shuffledRight,
+        selectedLeft: null,
+        matchedIds: [],
+        score: 0,
+        timeLeft: 60,
+      };
+
+      document.getElementById('puzzle-score').textContent = '0';
+      document.getElementById('puzzle-timer').textContent = '60';
+      renderPuzzleBoard();
+
+      activeGameTimer = setInterval(() => {
+        puzzleState.timeLeft -= 1;
+        document.getElementById('puzzle-timer').textContent = puzzleState.timeLeft;
+        if (puzzleState.timeLeft <= 0) {
+          clearInterval(activeGameTimer);
+          showToast(`Waktu habis! Skor Puzzle Cocok: ${puzzleState.score}`, '⏱️');
+        }
+      }, 1000);
+    }
+
+    function renderPuzzleBoard() {
+      const leftCol = document.getElementById('puzzle-left-col');
+      const rightCol = document.getElementById('puzzle-right-col');
+
+      leftCol.innerHTML = puzzleState.items.map((item) => {
+        const matched = puzzleState.matchedIds.includes(item.id);
+        const selected = puzzleState.selectedLeft === item.id;
+        return `
+          <button onclick="selectPuzzleLeft('${item.id}')" ${matched ? 'disabled' : ''}
+            class="w-full p-3.5 rounded-2xl text-left font-bold text-sm border-2 transition flex items-center justify-between ${
+              matched
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-700 opacity-70'
+                : selected
+                ? 'bg-purple-100 border-purple-600 text-purple-950 shadow'
+                : 'bg-white border-slate-200 hover:border-purple-400 text-slate-800'
+            }">
+            <span>🧊 ${item.name}</span>
+            <span>${matched ? '✅' : ''}</span>
+          </button>
+        `;
+      }).join('');
+
+      rightCol.innerHTML = puzzleState.rightItems.map((item) => {
+        const matched = puzzleState.matchedIds.includes(item.id);
+        return `
+          <button onclick="selectPuzzleRight('${item.id}')" ${matched ? 'disabled' : ''}
+            class="w-full p-3.5 rounded-2xl text-left font-mono font-bold text-xs sm:text-sm border-2 transition ${
+              matched
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-700 opacity-70'
+                : 'bg-indigo-50/60 border-indigo-100 hover:border-indigo-400 text-indigo-950'
+            }">
+            Vol: ${item.formula} • (${item.sifat.split(',')[0]})
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectPuzzleLeft(id) {
+      puzzleState.selectedLeft = id;
+      playTone(440, 0.08);
+      renderPuzzleBoard();
+    }
+
+    function selectPuzzleRight(rightId) {
+      const fb = document.getElementById('puzzle-feedback');
+      if (!puzzleState.selectedLeft) {
+        fb.textContent = 'Pilih nama bangun ruang di kolom kiri terlebih dahulu!';
+        fb.className = 'mb-4 p-3 rounded-2xl text-sm font-bold bg-amber-100 text-amber-900';
+        fb.classList.remove('hidden');
+        return;
+      }
+
+      if (puzzleState.selectedLeft === rightId) {
+        puzzleState.matchedIds.push(rightId);
+        puzzleState.selectedLeft = null;
+        puzzleState.score += 20;
+        document.getElementById('puzzle-score').textContent = puzzleState.score;
+        recordStudentProgress('Puzzle Cocok', 20, true);
+        playTone(659.25, 0.18);
+
+        fb.textContent = '🎉 Cocok! Pasangan bangun ruang & rumus tepat (+20 poin).';
+        fb.className = 'mb-4 p-3 rounded-2xl text-sm font-bold bg-emerald-100 text-emerald-900';
+        fb.classList.remove('hidden');
+
+        if (puzzleState.matchedIds.length === puzzleState.items.length) {
+          clearInterval(activeGameTimer);
+          fb.textContent = `🏆 Hebat! Semua pasangan berhasil dicocokkan dengan skor ${puzzleState.score}!`;
+        }
+      } else {
+        recordStudentProgress('Puzzle Cocok', 0, false);
+        playTone(220, 0.2, 'sawtooth', 0.06);
+        fb.textContent = '❌ Belum cocok, coba perhatikan kembali sifat dan rumus volumenya!';
+        fb.className = 'mb-4 p-3 rounded-2xl text-sm font-bold bg-rose-100 text-rose-900';
+        fb.classList.remove('hidden');
+      }
+      renderPuzzleBoard();
+    }
+
+    // --- MODE 2: PETUALANGAN (5 POS) ---
+    let advState = { step: 0, xp: 0, questions: [], answeredCurrent: false };
+
+    function startAdventureGame() {
+      if (activeGameTimer) clearInterval(activeGameTimer);
+      document.getElementById('game-lobby').classList.add('hidden');
+      document.getElementById('arena-adventure').classList.remove('hidden');
+      document.getElementById('adv-finish-box').classList.add('hidden');
+      document.getElementById('adv-question-box').classList.remove('hidden');
+      document.getElementById('adv-options').classList.remove('hidden');
+
+      const qs = [...appState.questions].sort(() => Math.random() - 0.5).slice(0, 5);
+      advState = { step: 0, xp: 0, questions: qs, answeredCurrent: false };
+      document.getElementById('adv-xp').textContent = '0';
+      renderAdventureStep();
+    }
+
+    function renderAdventureStep() {
+      const q = advState.questions[advState.step];
+      document.getElementById('adv-pos-badge').textContent = `Pos ${advState.step + 1} / 5`;
+      document.getElementById('adv-category').textContent = `Pos ${advState.step + 1} • ${q.topic}`;
+      document.getElementById('adv-question-text').textContent = q.prompt;
+      document.getElementById('adv-feedback').classList.add('hidden');
+      advState.answeredCurrent = false;
+
+      for (let i = 0; i < 5; i++) {
+        const el = document.getElementById(`pos-step-${i}`);
+        if (i < advState.step) {
+          el.className = 'p-2.5 rounded-2xl text-center border-2 border-emerald-400 bg-emerald-50 font-bold text-xs text-emerald-800';
+          el.textContent = `Pos ${i + 1} ✓`;
+        } else if (i === advState.step) {
+          el.className = 'p-2.5 rounded-2xl text-center border-2 border-amber-400 bg-amber-100 font-bold text-xs text-amber-950';
+          el.textContent = `Pos ${i + 1} ★`;
+        } else {
+          el.className = 'p-2.5 rounded-2xl text-center border border-slate-200 bg-slate-50 font-bold text-xs text-slate-400';
+          el.textContent = `Pos ${i + 1}`;
+        }
+      }
+
+      const optsEl = document.getElementById('adv-options');
+      optsEl.innerHTML = q.options.map((opt, idx) => `
+        <button onclick="answerAdventure(${idx})"
+          class="p-4 rounded-2xl bg-white hover:bg-indigo-50 border-2 border-slate-200 hover:border-indigo-400 text-left font-bold text-sm text-slate-800 transition">
+          ${String.fromCharCode(65 + idx)}. ${opt}
+        </button>
+      `).join('');
+    }
+
+    function answerAdventure(choiceIdx) {
+      if (advState.answeredCurrent) return;
+      advState.answeredCurrent = true;
+
+      const q = advState.questions[advState.step];
+      const isRight = choiceIdx === q.correct;
+      const fb = document.getElementById('adv-feedback');
+
+      if (isRight) {
+        advState.xp += 25;
+        document.getElementById('adv-xp').textContent = advState.xp;
+        recordStudentProgress('Petualangan', 25, true);
+        playTone(783.99, 0.2);
+        fb.textContent = '✨ Benar! Kamu berhasil menaklukkan pos ini (+25 XP).';
+        fb.className = 'p-3.5 rounded-2xl text-sm font-semibold mb-4 bg-emerald-100 text-emerald-900';
+      } else {
+        recordStudentProgress('Petualangan', 0, false);
+        playTone(210, 0.2, 'sawtooth', 0.06);
+        fb.textContent = `💡 Kurang tepat. Jawaban yang benar: ${q.options[q.correct]}`;
+        fb.className = 'p-3.5 rounded-2xl text-sm font-semibold mb-4 bg-rose-100 text-rose-900';
+      }
+      fb.classList.remove('hidden');
+
+      setTimeout(() => {
+        advState.step += 1;
+        if (advState.step >= 5) {
+          document.getElementById('adv-question-box').classList.add('hidden');
+          document.getElementById('adv-options').classList.add('hidden');
+          document.getElementById('adv-finish-box').classList.remove('hidden');
+          document.getElementById('adv-summary-text').textContent = `Kamu berhasil menjelajahi seluruh 5 pos geometri dan mengumpulkan ${advState.xp} XP!`;
+        } else {
+          renderAdventureStep();
+        }
+      }, 1200);
+    }
+
+    // --- MODE 3: DUEL 1 VS 1 ---
+    let duelState = { p1: 0, p2: 0, activePlayer: 1, qIndex: 0, questions: [], timeLeft: 45 };
+
+    function startDuelGame() {
+      if (activeGameTimer) clearInterval(activeGameTimer);
+      document.getElementById('game-lobby').classList.add('hidden');
+      document.getElementById('arena-duel').classList.remove('hidden');
+      document.getElementById('duel-active-area').classList.remove('hidden');
+      document.getElementById('duel-result-box').classList.add('hidden');
+
+      duelState = {
+        p1: 0,
+        p2: 0,
+        activePlayer: 1,
+        qIndex: 0,
+        questions: [...appState.questions].sort(() => Math.random() - 0.5),
+        timeLeft: 45,
+      };
+
+      document.getElementById('p1-score').textContent = '0';
+      document.getElementById('p2-score').textContent = '0';
+      document.getElementById('duel-timer').textContent = '45';
+      selectDuelPlayer(1);
+      renderDuelQuestion();
+
+      activeGameTimer = setInterval(() => {
+        duelState.timeLeft -= 1;
+        document.getElementById('duel-timer').textContent = duelState.timeLeft;
+        if (duelState.timeLeft <= 0) {
+          finishDuelGame();
+        }
+      }, 1000);
+    }
+
+    function selectDuelPlayer(playerNum) {
+      duelState.activePlayer = playerNum;
+      const p1Card = document.getElementById('p1-card');
+      const p2Card = document.getElementById('p2-card');
+      const hint = document.getElementById('duel-turn-hint');
+
+      if (playerNum === 1) {
+        p1Card.classList.add('ring-4', 'ring-blue-400');
+        p2Card.classList.remove('ring-4', 'ring-rose-400');
+        hint.textContent = 'Giliran aktif: Pemain 1 (Biru). Klik jawaban yang benar!';
+      } else {
+        p2Card.classList.add('ring-4', 'ring-rose-400');
+        p1Card.classList.remove('ring-4', 'ring-blue-400');
+        hint.textContent = 'Giliran aktif: Pemain 2 (Merah). Klik jawaban yang benar!';
+      }
+    }
+
+    function renderDuelQuestion() {
+      const q = duelState.questions[duelState.qIndex % duelState.questions.length];
+      document.getElementById('duel-q-num').textContent = `Ronde ${duelState.qIndex + 1} • ${q.topic}`;
+      document.getElementById('duel-question').textContent = q.prompt;
+
+      document.getElementById('duel-options').innerHTML = q.options.map((opt, idx) => `
+        <button onclick="answerDuel(${idx})"
+          class="p-3.5 rounded-2xl bg-white hover:bg-amber-50 border-2 border-slate-200 hover:border-amber-400 text-left font-bold text-sm text-slate-900 transition">
+          ${String.fromCharCode(65 + idx)}. ${opt}
+        </button>
+      `).join('');
+    }
+
+    function answerDuel(choiceIdx) {
+      const q = duelState.questions[duelState.qIndex % duelState.questions.length];
+      const isRight = choiceIdx === q.correct;
+
+      if (isRight) {
+        if (duelState.activePlayer === 1) {
+          duelState.p1 += 10;
+          document.getElementById('p1-score').textContent = duelState.p1;
+        } else {
+          duelState.p2 += 10;
+          document.getElementById('p2-score').textContent = duelState.p2;
+        }
+        recordStudentProgress('Duel 1 vs 1', 10, true);
+        playTone(698.46, 0.16);
+        showToast(`Pemain ${duelState.activePlayer} benar! (+10 poin)`, '⚡');
+      } else {
+        recordStudentProgress('Duel 1 vs 1', 0, false);
+        playTone(200, 0.18, 'sawtooth', 0.06);
+        showToast(`Jawaban Pemain ${duelState.activePlayer} belum tepat!`, '❌');
+      }
+
+      duelState.qIndex += 1;
+      selectDuelPlayer(duelState.activePlayer === 1 ? 2 : 1);
+      renderDuelQuestion();
+    }
+
+    function finishDuelGame() {
+      if (activeGameTimer) clearInterval(activeGameTimer);
+      document.getElementById('duel-active-area').classList.add('hidden');
+      document.getElementById('duel-result-box').classList.remove('hidden');
+
+      let winner = 'Pertandingan Seri!';
+      if (duelState.p1 > duelState.p2) winner = '🏆 Pemain 1 (Biru) Menang!';
+      else if (duelState.p2 > duelState.p1) winner = '🏆 Pemain 2 (Merah) Menang!';
+
+      document.getElementById('duel-winner-title').textContent = winner;
+      document.getElementById('duel-winner-desc').textContent = `Skor Akhir — Pemain 1: ${duelState.p1} | Pemain 2: ${duelState.p2}`;
+    }
+
+    /* =========================================================================
+       8. MODE GURU: DASHBOARD & BANK SOAL KUSTOM
+       ========================================================================= */
+    function renderTeacherDashboard() {
+      document.getElementById('teacher-total-points').textContent = appState.stats.totalPoints;
+      document.getElementById('teacher-answered-count').textContent = appState.stats.answered;
+      const acc = appState.stats.answered > 0
+        ? Math.round((appState.stats.correct / appState.stats.answered) * 100)
+        : 0;
+      document.getElementById('teacher-accuracy').textContent = `${acc}%`;
+      document.getElementById('teacher-bank-count').textContent = appState.questions.length;
+
+      const listEl = document.getElementById('teacher-question-list');
+      listEl.innerHTML = appState.questions.map((q, idx) => `
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold mb-1">
+              ${q.topic}
+            </span>
+            <p class="text-xs sm:text-sm font-bold text-slate-800">${idx + 1}. ${q.prompt}</p>
+            <p class="text-xs text-emerald-700 font-semibold mt-1">Kunci: ${q.options[q.correct]}</p>
+          </div>
+          ${idx >= DEFAULT_QUESTIONS.length ? `
+            <button onclick="deleteCustomQuestion(${idx})" class="text-xs text-rose-600 font-bold hover:underline shrink-0">
+              Hapus
+            </button>
+          ` : ''}
+        </div>
+      `).join('');
+
+      const logEl = document.getElementById('teacher-activity-log');
+      if (appState.stats.logs.length > 0) {
+        logEl.innerHTML = appState.stats.logs.slice(0, 15).map((l) => `
+          <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+            <span><strong>${l.mode}</strong> • ${l.result}</span>
+            <span class="text-slate-400">${l.time}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    function addCustomQuestion(e) {
+      e.preventDefault();
+      const topic = document.getElementById('q-topic').value.trim();
+      const prompt = document.getElementById('q-prompt').value.trim();
+      const options = [
+        document.getElementById('q-opt-0').value.trim(),
+        document.getElementById('q-opt-1').value.trim(),
+        document.getElementById('q-opt-2').value.trim(),
+        document.getElementById('q-opt-3').value.trim(),
+      ];
+      const correct = Number(document.getElementById('q-correct').value);
+
+      appState.questions.push({ topic, prompt, options, correct });
+      e.target.reset();
+      renderTeacherDashboard();
+      showToast('Soal baru berhasil ditambahkan ke Bank Soal!', '✅');
+    }
+
+    function deleteCustomQuestion(index) {
+      appState.questions.splice(index, 1);
+      renderTeacherDashboard();
+      showToast('Soal kustom dihapus.', '🗑️');
+    }
+
+    function resetTeacherStats() {
+      appState.stats = { totalPoints: 0, answered: 0, correct: 0, logs: [] };
+      document.getElementById('session-points-badge').textContent = '0';
+      document.getElementById('home-total-score').textContent = '0';
+      renderTeacherDashboard();
+      showToast('Statistik siswa telah direset.', '🔄');
+    }
+
+    /* =========================================================================
+       8B. LOGIKA PROFIL PENGEMBANG & PERLINDUNGAN PIN
+       ========================================================================= */
+    const STORAGE_KEY_DEV_PHOTO = 'rbr_dev_photo_url_v1';
+    const STORAGE_KEY_SCHOOL_LOGO = 'rbr_school_logo_url_v1';
+    let isProfileEditorUnlocked = false;
+
+    function getEffectiveDevPhotoUrl() {
+      const saved = localStorage.getItem(STORAGE_KEY_DEV_PHOTO);
+      return (saved && saved.trim()) ? saved.trim() : (DEVELOPER_PHOTO_URL || '').trim();
+    }
+
+    function getEffectiveSchoolLogoUrl() {
+      const saved = localStorage.getItem(STORAGE_KEY_SCHOOL_LOGO);
+      return (saved && saved.trim()) ? saved.trim() : (SCHOOL_LOGO_URL || '').trim();
+    }
+
+    function renderDeveloperProfile() {
+      document.getElementById('prof-app-badge').textContent = DEVELOPER_PROFILE.appBadge;
+      document.getElementById('prof-role-badge').textContent = DEVELOPER_PROFILE.roleBadge;
+      document.getElementById('prof-name').textContent = DEVELOPER_PROFILE.name;
+      document.getElementById('prof-initials').textContent = DEVELOPER_PROFILE.initials;
+      document.getElementById('prof-subtitle').textContent = `${DEVELOPER_PROFILE.school} • ${DEVELOPER_PROFILE.region}`;
+      document.getElementById('prof-school-card-name').textContent = DEVELOPER_PROFILE.school;
+      document.getElementById('prof-unit').textContent = DEVELOPER_PROFILE.school;
+      document.getElementById('prof-region').textContent = DEVELOPER_PROFILE.region;
+      document.getElementById('prof-subject').textContent = DEVELOPER_PROFILE.subject;
+      document.getElementById('prof-year').textContent = DEVELOPER_PROFILE.year;
+      document.getElementById('prof-tagline').textContent = DEVELOPER_PROFILE.tagline;
+
+      // Render Foto Profil
+      const photoUrl = getEffectiveDevPhotoUrl();
+      const photoImg = document.getElementById('prof-photo-img');
+      const photoFallback = document.getElementById('prof-photo-fallback');
+      if (photoUrl) {
+        photoImg.src = photoUrl;
+        photoImg.classList.remove('hidden');
+        photoFallback.classList.add('hidden');
+      } else {
+        photoImg.classList.add('hidden');
+        photoFallback.classList.remove('hidden');
+      }
+
+      // Render Logo Sekolah
+      const logoUrl = getEffectiveSchoolLogoUrl();
+      const logoImg = document.getElementById('prof-logo-img');
+      const logoFallback = document.getElementById('prof-logo-fallback');
+      if (logoUrl) {
+        logoImg.src = logoUrl;
+        logoImg.classList.remove('hidden');
+        logoFallback.classList.add('hidden');
+      } else {
+        logoImg.classList.add('hidden');
+        logoFallback.classList.remove('hidden');
+      }
+
+      // Sinkronkan status kunci PIN
+      document.getElementById('profile-pin-gate').classList.toggle('hidden', isProfileEditorUnlocked);
+      document.getElementById('profile-url-editor').classList.toggle('hidden', !isProfileEditorUnlocked);
+    }
+
+    function handleProfilePhotoError() {
+      document.getElementById('prof-photo-img').classList.add('hidden');
+      document.getElementById('prof-photo-fallback').classList.remove('hidden');
+    }
+
+    function handleSchoolLogoError() {
+      document.getElementById('prof-logo-img').classList.add('hidden');
+      document.getElementById('prof-logo-fallback').classList.remove('hidden');
+    }
+
+    function unlockProfileEditor(e) {
+      e.preventDefault();
+      const inputEl = document.getElementById('profile-pin-input');
+      const enteredPin = (inputEl.value || '').trim();
+
+      if (enteredPin === String(PROFILE_EDIT_PIN)) {
+        isProfileEditorUnlocked = true;
+        inputEl.value = '';
+        document.getElementById('input-dev-photo-url').value = getEffectiveDevPhotoUrl();
+        document.getElementById('input-school-logo-url').value = getEffectiveSchoolLogoUrl();
+        renderDeveloperProfile();
+        playTone(784, 0.15, 'triangle', 0.08);
+        showToast('PIN benar! Kotak tautan foto & logo terbuka.', '🔓');
+      } else {
+        playTone(200, 0.18, 'sawtooth', 0.06);
+        showToast('PIN salah! Periksa konstanta PROFILE_EDIT_PIN di index.html.', '🔒');
+      }
+    }
+
+    function lockProfileEditor() {
+      isProfileEditorUnlocked = false;
+      renderDeveloperProfile();
+      showToast('Pengaturan tautan foto & logo dikunci kembali.', '🔒');
+    }
+
+    function applyProfilePhotoUrl() {
+      if (!isProfileEditorUnlocked) return;
+      const url = document.getElementById('input-dev-photo-url').value.trim();
+      if (!url) {
+        localStorage.removeItem(STORAGE_KEY_DEV_PHOTO);
+        renderDeveloperProfile();
+        showToast('Tautan foto pratinjau dikosongkan.', 'ℹ️');
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY_DEV_PHOTO, url);
+      renderDeveloperProfile();
+      showToast('Foto profil berhasil dipasang!', '✅');
+    }
+
+    function applySchoolLogoUrl() {
+      if (!isProfileEditorUnlocked) return;
+      const url = document.getElementById('input-school-logo-url').value.trim();
+      if (!url) {
+        localStorage.removeItem(STORAGE_KEY_SCHOOL_LOGO);
+        renderDeveloperProfile();
+        showToast('Tautan logo sekolah dikosongkan.', 'ℹ️');
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY_SCHOOL_LOGO, url);
+      renderDeveloperProfile();
+      showToast('Logo sekolah berhasil dipasang!', '✅');
+    }
+
+    /* =========================================================================
+       9. INISIALISASI APLIKASI
+       ========================================================================= */
+    window.onload = function () {
+      renderShapesGrid();
+      syncSimUI();
+      initThreeScene();
+      animateThreeLoop();
+      renderTeacherDashboard();
+      renderDeveloperProfile();
+    };
+  </script>
+</body>
+</html>
