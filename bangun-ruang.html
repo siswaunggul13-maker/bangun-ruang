@@ -1,0 +1,26 @@
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Rumah Belajar')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// Katalog game: membaca tab "Sheet1" (atau tab paling kiri jika tidak ada)
+function getApps() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('Sheet1') || ss.getSheets()[0];
+  return sh.getDataRange().getDisplayValues();
+}
+
+// Foto galeri: membaca tab "Galeri" kolom A (opsional)
+function getGaleri() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Galeri');
+  if (!sh) return [];
+  var vals = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var v = String(vals[i][0]).trim();
+    if (v && !/^(foto|link|galeri)$/i.test(v)) out.push(v);
+  }
+  return out;
+}
